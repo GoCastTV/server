@@ -12,7 +12,7 @@ be able to reach the Chromecast on TCP ports 6467 (pairing) and 6466 (control).
 
 ## Quick start with Docker
 
-Once `v0.1.0` is published to GitHub Container Registry, run it directly.
+Run the latest stable image from GitHub Container Registry.
 Docker selects the image for Linux AMD64 or ARM64, including a Raspberry Pi
 running 64-bit Raspberry Pi OS.
 
@@ -21,7 +21,7 @@ docker run -d --name gocast-tv --restart unless-stopped \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -p 127.0.0.1:8080:8080 \
   -v gocast-tv-data:/data \
-  ghcr.io/lucasmenendez/gocast-tv:v0.1.0
+  ghcr.io/lucasmenendez/gocast-tv:latest
 ```
 
 Open `http://127.0.0.1:8080`, select the **Chromecast** heading, and choose
@@ -36,7 +36,7 @@ keep it on your trusted network.
 
 ## Quick start with Docker Compose
 
-Once `v0.1.0` is published, download the Compose file from GitHub and start
+Download the Compose file from GitHub and start
 the service from an empty directory.
 
 ```sh
@@ -44,18 +44,32 @@ curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compos
 docker compose up -d
 ```
 
-Open `http://127.0.0.1:8080` on the Docker host. To use the remote from another
-device on your trusted LAN, set `GOCAST_TV_BIND_IP` in `.env` to the Docker
-host's LAN IP and run `docker compose up -d` again. The `remote-data` volume
-preserves the client identity and pairings.
+Open `http://127.0.0.1:8080` on the Docker host. Docker Compose 2.24 or later
+loads an optional `.env` next to `compose.yaml`. To customize the deployment,
+copy the example and edit it. If you downloaded only `compose.yaml`, fetch
+the example first.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/example.env -o example.env
+cp -n example.env .env
+```
+
+Set `GOCAST_TV_BIND_IP` in `.env` to the Docker host's LAN IP to use the remote
+from another device on a trusted network. Application settings such as
+`LOG_LEVEL` and `PAIRING_TIMEOUT` also go in `.env`. Run
+`docker compose up -d` again to apply changes. The `remote-data` volume preserves
+the client identity and pairings.
 
 The downloaded `compose.yaml` contains:
 
 ```yaml
 services:
   gocast-tv:
-    image: "${GOCAST_TV_IMAGE:-${GOTV_IMAGE:-ghcr.io/lucasmenendez/gocast-tv:v0.1.0}}"
+    image: "${GOCAST_TV_IMAGE:-${GOTV_IMAGE:-ghcr.io/lucasmenendez/gocast-tv:latest}}"
     restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
     ports:
       - "${GOCAST_TV_BIND_IP:-${GOTV_BIND_IP:-127.0.0.1}}:8080:8080"
     volumes:
@@ -172,9 +186,9 @@ remain valid as fallbacks for the new `GOCAST_TV_*` names.
 
 ### Deploy a published image
 
-Set `GOCAST_TV_IMAGE=ghcr.io/lucasmenendez/gocast-tv:<version>` in the Raspberry Pi's
-`.env` file, using a published version such as `v0.1.0`. Leave `GOCAST_TV_BIND_IP`
-set to the Pi's LAN address and run:
+Compose uses `latest` by default. To pin a published release such as `v0.1.0`,
+set `GOCAST_TV_IMAGE=ghcr.io/lucasmenendez/gocast-tv:v0.1.0` in the Raspberry
+Pi's `.env` file. Leave `GOCAST_TV_BIND_IP` set to the Pi's LAN address and run:
 
 ```sh
 docker compose pull
