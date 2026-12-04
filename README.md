@@ -36,6 +36,49 @@ keep it on your trusted network.
 
 ## Quick start with Docker Compose
 
+### One command
+
+The installer downloads the Compose files into the current directory, checks
+that Docker Compose v2.24 or later is installed, and starts the service. Run it
+from an empty directory.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash
+```
+
+Choose the setup with flags. `--discovery` adds `compose.discovery.yaml`, and
+`--autoupdate` adds `compose.autoupdate.yaml` with Watchtower.
+
+| Setup | Command |
+|---|---|
+| Base | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash` |
+| Discovery | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --discovery` |
+| Auto-update | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --autoupdate` |
+| Both | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --discovery --autoupdate` |
+
+To bind the remote to the Docker host's LAN IP and create `.env`, pass
+`--bind-ip`. It implies `--env`, which creates `.env` from `example.env`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash -s -- --discovery --bind-ip 192.168.1.20
+```
+
+Other options: `--dir <path>` installs into another directory, `--ref v0.1.0`
+downloads the files from that git tag or branch, and `--no-start` writes the
+files without running Compose. The script keeps an existing `.env` and existing
+Compose files instead of overwriting them. To review it before running, save it
+and read it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh -o install.sh
+less install.sh
+bash install.sh
+```
+
+The installer requires Docker with Compose v2.24 or later.
+
+### Manual setup
+
 Download the Compose file from GitHub and start
 the service from an empty directory.
 
@@ -91,6 +134,43 @@ volumes:
 Use `docker compose logs -f` to follow startup and `docker compose down` to stop
 the service while preserving its volume.
 
+### Automatic updates (Watchtower)
+
+The `--autoupdate` flag adds `compose.autoupdate.yaml`, or download it next to
+`compose.yaml`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.autoupdate.yaml -o compose.autoupdate.yaml
+docker compose -f compose.yaml -f compose.autoupdate.yaml up -d
+```
+
+This override adds a `watchtower` service that polls
+`ghcr.io/lucasmenendez/gocast-tv` every 300 seconds and removes the previous
+image after an update. The Watchtower scope is the Compose project name, so it
+only touches containers that carry the same
+`com.centurylinklabs.watchtower.scope` label; other containers are left alone.
+The override labels the `gocast-tv` service and Watchtower itself.
+
+Automatic updates need a mutable image tag such as `latest`. If you pin
+`GOCAST_TV_IMAGE` to a fixed release like `v0.1.0`, Watchtower pulls the same
+image and nothing changes.
+
+Watchtower mounts `/var/run/docker.sock` so it can manage containers. Access to
+that socket is equivalent to root on the Docker host. Run it only on a trusted
+host.
+
+**Rootless Docker.** On a rootless install, Watchtower may fail with
+`permission denied while trying to connect to the docker API at
+unix:///var/run/docker.sock`. Rootless Docker uses
+`/run/user/<uid>/docker.sock`, while the override defaults to the system socket.
+Running `scripts/install.sh --autoupdate` detects the active context and writes
+`DOCKER_SOCKET` to `.env` when it is not the default. To set it yourself:
+
+```sh
+echo "DOCKER_SOCKET=/run/user/$(id -u)/docker.sock" >> .env
+docker compose -f compose.yaml -f compose.autoupdate.yaml up -d
+```
+
 ### Discover nearby Chromecasts
 
 Opening **Add Chromecast** looks for Android TV Remote devices on the local
@@ -100,8 +180,14 @@ manually.
 Discovery does not pair devices or change saved addresses.
 
 On Linux, including Raspberry Pi OS, use the host-network override so mDNS
-multicast can reach the container. Run it from the same directory as your
-existing Compose file to keep the same volume:
+multicast can reach the container. With the installer, run it from the same
+directory as your existing Compose files to keep the same volume:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash -s -- --discovery
+```
+
+If you downloaded the Compose files manually, fetch the override and start both:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.discovery.yaml -o compose.discovery.yaml
