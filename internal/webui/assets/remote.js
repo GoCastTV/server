@@ -49,6 +49,11 @@ function message(element, value = '') {
   element.hidden = !value;
 }
 
+// The backend rejects aliases with control characters; strip them before proposing one.
+function deviceAlias(name) {
+  return [...name.replace(/\p{Cc}/gu, '')].slice(0, 48).join('').trim();
+}
+
 async function request(path, payload, method = payload === undefined ? 'GET' : 'POST', signal) {
   const options = { cache: 'no-store', method, signal };
   if (payload !== undefined) {
@@ -168,13 +173,13 @@ async function scanDevices() {
   byId('scan').disabled = true;
   message(byId('discovery-status'), 'Looking on the local network…');
   try {
-    const devices = await request('discover', undefined, 'GET', controller.signal);
+    const nearby = await request('discover', undefined, 'GET', controller.signal);
     if (controller.signal.aborted) return;
-    if (!devices.length) {
+    if (!nearby.length) {
       message(byId('discovery-status'), 'No nearby Chromecasts found. Enter an IP address below.');
       return;
     }
-    for (const device of devices) {
+    for (const device of nearby) {
       const row = byId('device-row').content.firstElementChild.cloneNode(true);
       row.querySelector('.device-ip').textContent = device.ip;
       message(row.querySelector('.device-alias'), device.name);
@@ -188,7 +193,7 @@ async function scanDevices() {
       choose.hidden = device.paired;
       choose.addEventListener('click', () => {
         ip.value = device.ip;
-        byId('pair-alias').value = [...device.name].slice(0, 48).join('');
+        byId('pair-alias').value = deviceAlias(device.name);
         ip.focus();
       });
       list.append(row);
