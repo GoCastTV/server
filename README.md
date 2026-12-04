@@ -91,6 +91,31 @@ volumes:
 Use `docker compose logs -f` to follow startup and `docker compose down` to stop
 the service while preserving its volume.
 
+### Discover nearby Chromecasts
+
+Opening **Add Chromecast** looks for Android TV Remote devices on the local
+network. If a device appears, select **Use this** to fill in its address and
+alias, then continue with **Show code**. You can still enter an IP address
+manually.
+Discovery does not pair devices or change saved addresses.
+
+On Linux, including Raspberry Pi OS, use the host-network override so mDNS
+multicast can reach the container. Run it from the same directory as your
+existing Compose file to keep the same volume:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.discovery.yaml -o compose.discovery.yaml
+docker compose -f compose.yaml -f compose.discovery.yaml up -d
+```
+
+This override requires Docker Compose v2.24 or newer because it uses the
+`!reset` tag.
+
+This uses `GOCAST_TV_BIND_IP` and port 8080 directly on the host. For native
+macOS development, no Compose override is needed. Docker Desktop's network
+behavior can prevent LAN multicast, so use the native binary to test
+discovery on macOS.
+
 ## Try it on macOS
 
 With Go 1.27.4, run these commands from the project root.
@@ -142,6 +167,12 @@ up to 48 characters. To test the control channel without pressing
 a key, send `POST /api/connect` with `{"ip":"192.168.1.38"}`. Use
 `DELETE /api/devices/192.168.1.38` to remove that pairing from gocast-tv. Removal
 closes its control connection and affects only the specified address.
+
+Use `GET /api/discover` to browse for up to three seconds for
+`_androidtvremote2._tcp.local.` services. The response is an array of objects
+with `name`, `hostname`, `ip`, and `paired`. The `paired` flag is based on
+the saved IP address. An empty array means no compatible announcements were
+received. Keep the server and Chromecast on the same multicast-capable LAN.
 
 The device registry is `DATA_DIR/devices.json` and the credentials are in
 `DATA_DIR/identity/`. Keep both when migrating an installation. A legacy

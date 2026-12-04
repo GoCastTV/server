@@ -2,12 +2,16 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/lucasmenendez/gocast-tv/internal/discovery"
 	"github.com/lucasmenendez/gocast-tv/internal/remote"
 )
 
@@ -75,5 +79,51 @@ func TestRequests(t *testing.T) {
 				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
 			}
 		})
+	}
+}
+
+func TestDiscoverReportsSavedAddresses(t *testing.T) {
+	saved := netip.MustParseAddr("192.168.1.38")
+	nearby := netip.MustParseAddr("192.168.1.42")
+	handler := newHandler(discoveryRemote{saved: saved}, func(ctx context.Context) ([]discovery.Device, error) {
+		return []discovery.Device{{Name: "Living room", IP: saved}, {Name: "Bedroom", IP: nearby}}, nil
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/discover", nil))
+	if response.Code != http.StatusOK {
+		t.Fatalf("status: %d, want 200", response.Code)
+	}
+	var result []struct {
+		IP     netip.Addr
+		Paired bool
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result) != 2 || result[0].IP != saved || !result[0].Paired || result[1].IP != nearby || result[1].Paired {
+		t.Fatalf("unexpected discovery response: %+v", result)
+	}
+}
+
+type discoveryRemote struct {
+	stubRemote
+	saved netip.Addr
+}
+
+func (r discoveryRemote) Devices() []remote.DeviceStatus {
+	return []remote.DeviceStatus{{IP: r.saved}}
+}
+
+func TestDiscoverUnavailable(t *testing.T) {
+	handler := newHandler(stubRemote{}, func(context.Context) ([]discovery.Device, error) {
+		return nil, errors.New("discovery failed")
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/discover", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status: %d, want 503", response.Code)
+	}
+	if body := response.Body.String(); !strings.Contains(body, "discovery_unavailable") {
+		t.Fatalf("body %q does not contain discovery_unavailable", body)
 	}
 }

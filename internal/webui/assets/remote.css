@@ -167,3 +167,55 @@ dialog .feedback { margin: 12px 0 0; }
 .device-alias:not([hidden]) + .device-ip, .alias-address { color: var(--muted); }
 .alias-address { text-align: center; margin: -8px 0 16px; }
 #ip + label { margin-top: 12px; }
+
+.discovery { margin-bottom: 16px; }
+.discovery-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.discovery-heading h3 { margin: 0; font-size: .9rem; }
+.discovery-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  margin-top: 4px;
+}
+.discovery .hint { margin: 0; }
+.spinner {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--raised);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  visibility: hidden;
+}
+.discovery-progress[data-busy="true"] .spinner {
+  visibility: visible;
+  animation: discovery-spin .9s linear infinite;
+}
+@keyframes discovery-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .discovery-progress[data-busy="true"] .spinner {
+    animation: discovery-pulse 1.6s ease-in-out infinite alternate;
+  }
+  @keyframes discovery-pulse {
+    from { opacity: .45; }
+    to { opacity: 1; }
+  }
+}
+.discovery .device-list { max-height: 15rem; overflow-y: auto; }
+
+#scan { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+#scan svg { flex: 0 0 16px; }
+
+.manual-entry { margin-top: 12px; }
+.manual-entry summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--muted);
+  font-size: .875rem;
+  cursor: pointer;
+}
+.manual-entry[open] summary { margin-bottom: 4px; }
+@media (hover: hover) {
+  .manual-entry summary:hover { color: inherit; }
+}

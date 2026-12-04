@@ -1,5 +1,6 @@
 /data/
 /bin/
+/.plans/
 .env
 *.pem
 /dist/

@@ -46,10 +46,34 @@
     <form id="pair-form">
       <h2 id="pair-title">Pair Chromecast</h2>
       <div id="ip-step">
-        <label for="ip">Chromecast IP address</label>
-        <input id="ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.1.38" maxlength="15" required>
-        <label for="pair-alias">Alias (optional)</label>
-        <input id="pair-alias" type="text" maxlength="48" autocomplete="off" placeholder="Living room">
+        <section class="discovery" aria-labelledby="discovery-title">
+          <div class="discovery-heading">
+            <h3 id="discovery-title">Nearby Chromecasts</h3>
+            <button type="button" class="text-button" id="scan">
+              <svg class="resync-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Scan again</span>
+            </button>
+          </div>
+          <div class="discovery-progress" id="discovery-progress">
+            <span class="spinner" aria-hidden="true"></span>
+            <p class="hint" id="discovery-status" role="status" hidden></p>
+          </div>
+          <div id="discovery-results">
+            <ul class="device-list" id="discovered-devices" hidden></ul>
+          </div>
+        </section>
+        <details class="manual-entry" id="manual-entry">
+          <summary>Enter IP address manually</summary>
+          <div class="manual-fields">
+            <label for="ip">Chromecast IP address</label>
+            <input id="ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.1.38" maxlength="15" required>
+            <label for="pair-alias">Alias (optional)</label>
+            <input id="pair-alias" type="text" maxlength="48" autocomplete="off" placeholder="Living room">
+          </div>
+        </details>
       </div>
       <div id="code-step" hidden>
         <label for="code">Code on the TV</label>
