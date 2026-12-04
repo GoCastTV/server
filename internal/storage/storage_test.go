@@ -27,7 +27,7 @@ func TestDeviceRegistryMigrationAndRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "device.json"), legacy, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "device.json"), legacy, 0600); err != nil {
 		t.Fatal(err)
 	}
 	devices, err = Load(dir, pin)
@@ -72,10 +72,10 @@ func TestDeviceRegistryMigrationAndRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0o600 {
+	if info.Mode().Perm() != 0600 {
 		t.Fatalf("registry permissions: %v", info.Mode())
 	}
-	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(dir, pin); err == nil {
