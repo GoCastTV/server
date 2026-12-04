@@ -4,6 +4,12 @@ gocast-tv is a Go REST API and web remote for a Chromecast with Google TV. It us
 Android TV Remote Protocol v2 over the local network. The host running gocast-tv must
 be able to reach the Chromecast on TCP ports 6467 (pairing) and 6466 (control).
 
+## Web app screenshots
+
+| Add a Chromecast | Enter the pairing code | Use the remote | Manage saved Chromecasts |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/new-chromecast.png" alt="Pairing form with a Chromecast IP address and optional alias" width="180"> | <img src="docs/screenshots/pairing.png" alt="Pairing code prompt with an expiration countdown" width="180"> | <img src="docs/screenshots/remote-control.png" alt="Connected Living room remote with navigation, power, and volume controls" width="180"> | <img src="docs/screenshots/device-management.png" alt="Saved Chromecast list with the current device and options to edit its alias or forget it" width="180"> |
+
 ## Quick start with Docker
 
 Once `v0.1.0` is published to GitHub Container Registry, run it directly.
