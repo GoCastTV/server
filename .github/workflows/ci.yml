@@ -52,7 +52,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Validate Compose
-        run: docker compose config --quiet
+        run: |
+          docker compose config --quiet
+          docker compose -f compose.yaml -f compose.discovery.yaml config --quiet
       - uses: docker/setup-buildx-action@v4
       - name: Build local image
         uses: docker/build-push-action@v7

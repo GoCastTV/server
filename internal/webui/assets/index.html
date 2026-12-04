@@ -46,6 +46,14 @@
     <form id="pair-form">
       <h2 id="pair-title">Pair Chromecast</h2>
       <div id="ip-step">
+        <section class="discovery" aria-labelledby="discovery-title">
+          <div class="discovery-heading">
+            <h3 id="discovery-title">Nearby Chromecasts</h3>
+            <button type="button" class="text-button" id="scan">Scan again</button>
+          </div>
+          <p class="hint" id="discovery-status" role="status" hidden></p>
+          <ul class="device-list" id="discovered-devices" hidden></ul>
+        </section>
         <label for="ip">Chromecast IP address</label>
         <input id="ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.1.38" maxlength="15" required>
         <label for="pair-alias">Alias (optional)</label>

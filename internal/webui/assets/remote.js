@@ -15,6 +15,7 @@ let operation = false;
 let session = null;
 let revision = 0;
 let renderedDevices = '';
+let discoveryRequest;
 
 const states = {
   loading: 'Checking…',
@@ -48,8 +49,8 @@ function message(element, value = '') {
   element.hidden = !value;
 }
 
-async function request(path, payload, method = payload === undefined ? 'GET' : 'POST') {
-  const options = { cache: 'no-store', method };
+async function request(path, payload, method = payload === undefined ? 'GET' : 'POST', signal) {
+  const options = { cache: 'no-store', method, signal };
   if (payload !== undefined) {
     options.headers = { 'Content-Type': 'application/json' };
     options.body = JSON.stringify(payload);
@@ -151,8 +152,64 @@ async function perform(action, feedback) {
   }
 }
 
+function stopDiscovery() {
+  discoveryRequest?.abort();
+  discoveryRequest = undefined;
+  byId('scan').disabled = false;
+}
+
+async function scanDevices() {
+  stopDiscovery();
+  const controller = new AbortController();
+  discoveryRequest = controller;
+  const list = byId('discovered-devices');
+  list.hidden = true;
+  list.replaceChildren();
+  byId('scan').disabled = true;
+  message(byId('discovery-status'), 'Looking on the local network…');
+  try {
+    const devices = await request('discover', undefined, 'GET', controller.signal);
+    if (controller.signal.aborted) return;
+    if (!devices.length) {
+      message(byId('discovery-status'), 'No nearby Chromecasts found. Enter an IP address below.');
+      return;
+    }
+    for (const device of devices) {
+      const row = byId('device-row').content.firstElementChild.cloneNode(true);
+      row.querySelector('.device-ip').textContent = device.ip;
+      message(row.querySelector('.device-alias'), device.name);
+      const status = row.querySelector('.device-current');
+      status.textContent = 'Already paired';
+      status.hidden = !device.paired;
+      for (const button of row.querySelectorAll('[data-action]:not([data-action="use"])')) button.remove();
+      const choose = row.querySelector('[data-action="use"]');
+      choose.textContent = 'Use this';
+      choose.setAttribute('aria-label', 'Use ' + device.ip + ' for ' + device.name);
+      choose.hidden = device.paired;
+      choose.addEventListener('click', () => {
+        ip.value = device.ip;
+        byId('pair-alias').value = [...device.name].slice(0, 48).join('');
+        ip.focus();
+      });
+      list.append(row);
+    }
+    message(byId('discovery-status'));
+    list.hidden = false;
+  } catch {
+    if (!controller.signal.aborted) {
+      message(byId('discovery-status'), 'Discovery is unavailable. Enter an IP address below.');
+    }
+  } finally {
+    if (discoveryRequest === controller) stopDiscovery();
+  }
+}
+
+byId('scan').addEventListener('click', () => void scanDevices());
+dialog.addEventListener('close', stopDiscovery);
+
 function showPairStep() {
   const hasCode = session !== null;
+  if (hasCode) stopDiscovery();
   byId('ip-step').hidden = hasCode;
   ip.disabled = hasCode;
   byId('pair-alias').disabled = hasCode;
@@ -186,6 +243,7 @@ byId('pair').addEventListener('click', () => {
   }
   dialog.showModal();
   showPairStep();
+  if (!session) void scanDevices();
 });
 
 byId('close').addEventListener('click', () => dialog.close());

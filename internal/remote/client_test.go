@@ -135,8 +135,16 @@ func TestPairingAndControlAcrossRestart(t *testing.T) {
 		key  Key
 		code p.RemoteKeyCode
 	}{
-		{"up", 19}, {"down", 20}, {"left", 21}, {"right", 22}, {"select", 23},
-		{"back", 4}, {"home", 3}, {"power", 26}, {"volume_up", 24}, {"volume_down", 25},
+		{"up", 19},
+		{"down", 20},
+		{"left", 21},
+		{"right", 22},
+		{"select", 23},
+		{"back", 4},
+		{"home", 3},
+		{"power", 26},
+		{"volume_up", 24},
+		{"volume_down", 25},
 	}
 	seen := make(chan struct{})
 	controlPort := listener(t, tv, func(conn *tls.Conn, r *bufio.Reader) error {

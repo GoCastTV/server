@@ -22,7 +22,7 @@ for os in linux darwin; do
     done
     cp README.md LICENSE THIRD_PARTY_NOTICES.md "$bundle/"
     cp proto/LICENSE "$bundle/licenses/androidtvremote2.txt"
-    cp licenses/protobuf-go.txt "$bundle/licenses/"
+    cp licenses/*.txt "$bundle/licenses/"
     tar -C "$stage" -czf "$output/$name.tar.gz" "$name"
     archives+=("$name.tar.gz")
   done

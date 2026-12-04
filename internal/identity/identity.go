@@ -69,7 +69,7 @@ func load(dir string) (*Identity, error) {
 }
 
 func Ensure(dataDir string) (*Identity, bool, error) {
-	if err := os.MkdirAll(dataDir, 0700); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, false, err
 	}
 	info, err := os.Lstat(dataDir)
@@ -172,7 +172,7 @@ func generate(dir string) error {
 }
 
 func writePEM(path, kind string, data []byte) error {
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}

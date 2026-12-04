@@ -9,7 +9,7 @@ import (
 
 func TestEnsurePreservesIdentity(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "identity"), 0700); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "identity"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	first, created, err := Ensure(dir)
@@ -28,7 +28,7 @@ func TestEnsurePreservesIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if info.Mode().Perm() != 0600 {
+	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("key permissions: %v", info.Mode())
 	}
 	if err := os.Remove(key); err != nil {

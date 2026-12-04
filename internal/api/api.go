@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lucasmenendez/gocast-tv/internal/discovery"
 	"github.com/lucasmenendez/gocast-tv/internal/remote"
 )
 
@@ -49,7 +50,32 @@ var failures = map[error]failure{
 }
 
 func New(client Remote) http.Handler {
+	return newHandler(client, discovery.Discover)
+}
+
+func newHandler(client Remote, discover func(context.Context) ([]discovery.Device, error)) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/discover", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		devices, err := discover(r.Context())
+		if err != nil {
+			writeFailure(w, failure{503, "discovery_unavailable", "Local device discovery is unavailable"})
+			return
+		}
+		paired := make(map[netip.Addr]bool)
+		for _, device := range client.Devices() {
+			paired[device.IP] = true
+		}
+		type result struct {
+			discovery.Device
+			Paired bool `json:"paired"`
+		}
+		results := make([]result, 0, len(devices))
+		for _, device := range devices {
+			results = append(results, result{Device: device, Paired: paired[device.IP]})
+		}
+		jsonResponse(w, 200, results)
+	})
 	mux.HandleFunc("POST /api/pairing", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			IP    *string `json:"ip"`
@@ -175,7 +201,7 @@ func New(client Remote) http.Handler {
 		switch r.URL.Path {
 		case "/api/pairing", "/api/pairing/confirm", "/api/key", "/api/connect":
 			method = http.MethodPost
-		case "/api/devices":
+		case "/api/devices", "/api/discover":
 			method = http.MethodGet
 		default:
 			if ip, ok := strings.CutPrefix(r.URL.Path, "/api/devices/"); ok && ip != "" && !strings.Contains(ip, "/") {

@@ -24,7 +24,7 @@ COPY --from=builder /out/ /usr/local/bin/
 COPY --chmod=755 deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/gocast-tv/
 COPY proto/LICENSE /usr/share/licenses/gocast-tv/androidtvremote2.txt
-COPY licenses/protobuf-go.txt /usr/share/licenses/gocast-tv/protobuf-go.txt
+COPY licenses/*.txt /usr/share/licenses/gocast-tv/
 ENV HTTP_ADDR=:8080 DATA_DIR=/data
 USER 10001:10001
 EXPOSE 8080

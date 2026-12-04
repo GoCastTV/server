@@ -167,3 +167,9 @@ dialog .feedback { margin: 12px 0 0; }
 .device-alias:not([hidden]) + .device-ip, .alias-address { color: var(--muted); }
 .alias-address { text-align: center; margin: -8px 0 16px; }
 #ip + label { margin-top: 12px; }
+
+.discovery { margin-bottom: 16px; }
+.discovery-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.discovery-heading h3 { margin: 0; font-size: .9rem; }
+.discovery .hint { margin: 0; }
+.discovery .device-list { max-height: 15rem; overflow-y: auto; }
