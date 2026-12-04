@@ -1,0 +1,10 @@
+# Third-party notices
+
+The Polo and Android TV Remote protobuf schemas come from androidtvremote2
+revision [387de891bd7d0cacf44ede7841470db153c53009](https://github.com/tronikos/androidtvremote2/tree/387de891bd7d0cacf44ede7841470db153c53009/src/androidtvremote2).
+The local modification adds the Go package option. The generated Go files
+derive from these schemas. See the accompanying [Apache-2.0 license](proto/LICENSE).
+The Polo schema retains the original Google copyright and origin notices.
+
+The [Go Protobuf runtime](https://github.com/protocolbuffers/protobuf-go/tree/v1.36.11)
+is available under its [BSD 3-Clause license](licenses/protobuf-go.txt).
