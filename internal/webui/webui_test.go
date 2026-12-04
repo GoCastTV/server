@@ -19,6 +19,7 @@ func TestWebRoutes(t *testing.T) {
 		{"GET", "/", "Chromecast Remote", 200},
 		{"GET", "/remote.js", "request('devices')", 200},
 		{"GET", "/remote.css", ".dpad", 200},
+		{"GET", "/icons.css", "icon--majesticons", 200},
 		{"POST", "/api/key", "", 202},
 	}
 	for _, tc := range cases {
