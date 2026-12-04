@@ -108,6 +108,9 @@ curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compos
 docker compose -f compose.yaml -f compose.discovery.yaml up -d
 ```
 
+This override requires Docker Compose v2.24 or newer because it uses the
+`!reset` tag.
+
 This uses `GOCAST_TV_BIND_IP` and port 8080 directly on the host. For native
 macOS development, no Compose override is needed. Docker Desktop's network
 behavior can prevent LAN multicast, so use the native binary to test
