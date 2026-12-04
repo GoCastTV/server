@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#202020">
+  <title>Chromecast Remote · gocast-tv</title>
+  <link rel="stylesheet" href="/remote.css">
+  <script type="module" src="/remote.js"></script>
+</head>
+<body>
+  <main class="remote" aria-label="Chromecast remote">
+    <header>
+      <h1 id="title">
+        <button class="device-heading" id="device" type="button" aria-haspopup="dialog" aria-controls="devices-dialog" aria-label="Manage Chromecasts" aria-describedby="status selected-ip">
+          <span class="device-title" id="device-title">Chromecast</span>
+          <span class="status" role="status"><span class="dot" id="dot" aria-hidden="true"></span><span id="status">Checking…</span></span>
+          <span class="device-ip" id="selected-ip" hidden></span>
+        </button>
+      </h1>
+      <button class="power" type="button" data-key="power" aria-label="Power" disabled><span aria-hidden="true">⏻</span></button>
+    </header>
+    <div class="dpad" role="group" aria-label="Navigation">
+      <button class="up" type="button" data-key="up" aria-label="Up" disabled><i aria-hidden="true"></i></button>
+      <button class="left" type="button" data-key="left" aria-label="Left" disabled><i aria-hidden="true"></i></button>
+      <button class="select" type="button" data-key="select" aria-label="Select" disabled>OK</button>
+      <button class="right" type="button" data-key="right" aria-label="Right" disabled><i aria-hidden="true"></i></button>
+      <button class="down" type="button" data-key="down" aria-label="Down" disabled><i aria-hidden="true"></i></button>
+    </div>
+    <div class="actions">
+      <button type="button" data-key="back" aria-label="Back" disabled><span class="back-icon" aria-hidden="true">←</span><span class="action-label" aria-hidden="true">Back</span></button>
+      <button type="button" data-key="home" aria-label="Home" disabled><span class="house" aria-hidden="true"></span><span class="action-label" aria-hidden="true">Home</span></button>
+    </div>
+    <div class="volume" role="group" aria-label="Volume">
+      <button type="button" data-key="volume_down" aria-label="Volume down" disabled>−</button>
+      <span class="volume-label" aria-hidden="true">Volume</span>
+      <button type="button" data-key="volume_up" aria-label="Volume up" disabled>+</button>
+    </div>
+    <footer>
+      <p class="feedback" id="feedback" role="status" hidden></p>
+      <button class="text-button" id="connect" type="button" hidden>Reconnect</button>
+    </footer>
+  </main>
+
+  <dialog id="pairing" aria-labelledby="pair-title">
+    <form id="pair-form">
+      <h2 id="pair-title">Pair Chromecast</h2>
+      <div id="ip-step">
+        <label for="ip">Chromecast IP address</label>
+        <input id="ip" type="text" inputmode="decimal" autocomplete="off" placeholder="192.168.1.38" maxlength="15" required>
+        <label for="pair-alias">Alias (optional)</label>
+        <input id="pair-alias" type="text" maxlength="48" autocomplete="off" placeholder="Living room">
+      </div>
+      <div id="code-step" hidden>
+        <label for="code">Code on the TV</label>
+        <input id="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="6" pattern="[0-9A-Fa-f]{6}" placeholder="A1B2C3" disabled>
+        <p class="hint" id="timer"></p>
+      </div>
+      <p class="feedback" id="pair-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="close" type="button">Close</button>
+        <button class="primary" type="submit" id="submit">Show code</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="devices-dialog" aria-labelledby="devices-title">
+    <h2 id="devices-title">Chromecasts</h2>
+    <ul class="device-list" id="devices-list"></ul>
+    <p class="hint" id="devices-empty" hidden>No saved Chromecasts.</p>
+    <div class="dialog-actions">
+      <button class="primary" id="pair" type="button" aria-haspopup="dialog">Add Chromecast</button>
+      <button id="close-devices" type="button">Close</button>
+    </div>
+  </dialog>
+  <template id="device-row">
+    <li class="device-row">
+      <div class="row-address">
+        <span class="device-alias" hidden></span>
+        <span class="device-ip"></span>
+        <span class="device-current">Current</span>
+      </div>
+      <div class="row-actions">
+        <button type="button" data-action="use">Use</button>
+        <button type="button" data-action="edit">Edit alias</button>
+        <button class="forget" type="button" data-action="forget">Forget</button>
+      </div>
+    </li>
+  </template>
+  <dialog id="alias-dialog" aria-labelledby="alias-title">
+    <form id="alias-form">
+      <h2 id="alias-title">Edit alias</h2>
+      <p class="device-ip alias-address" id="alias-address"></p>
+      <label for="edit-alias">Alias</label>
+      <input id="edit-alias" type="text" maxlength="48" autocomplete="off" aria-describedby="alias-hint">
+      <p class="hint" id="alias-hint">Leave blank to remove the alias.</p>
+      <p class="feedback" id="alias-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancel-alias" type="button">Cancel</button>
+        <button class="primary" id="save-alias" type="submit">Save alias</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="forget-dialog" aria-labelledby="forget-title">
+    <form id="forget-form">
+      <h2 id="forget-title">Forget Chromecast?</h2>
+      <p class="hint" id="forget-description"></p>
+      <p class="feedback" id="forget-feedback" role="status" hidden></p>
+      <div class="dialog-actions">
+        <button id="cancel-forget" type="button">Cancel</button>
+        <button class="primary forget-confirm" id="confirm-forget" type="submit">Forget Chromecast</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

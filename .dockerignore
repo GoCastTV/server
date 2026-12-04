@@ -1,0 +1,9 @@
+.git
+data
+bin
+.env
+**/*.pem
+
+dist
+coverage.out
+internal/remote/protocol/*.pb.go
