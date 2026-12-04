@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/netip"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/hashicorp/mdns"
@@ -25,5 +26,24 @@ func TestCollectFiltersAndDeduplicates(t *testing.T) {
 	}
 	if got := collect(entries); !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestInstanceNameFallback(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"empty name", "", "Chromecast"},
+		{"oversized label", strings.Repeat("a", 64), "Chromecast"},
+		{"escaped label", `Sal\195\179n._androidtvremote2._tcp.local.`, "Salón"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := instanceName(tt.in); got != tt.want {
+				t.Fatalf("instanceName(%q) = %q, want %q", tt.in, got, tt.want)
+			}
+		})
 	}
 }
