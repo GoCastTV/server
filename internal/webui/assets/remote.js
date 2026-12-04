@@ -5,6 +5,7 @@ const devicesDialog = byId('devices-dialog');
 const aliasDialog = byId('alias-dialog');
 const forgetDialog = byId('forget-dialog');
 const ip = byId('ip');
+const manualEntry = byId('manual-entry');
 const code = byId('code');
 let devices = [];
 let selected = '';
@@ -78,6 +79,16 @@ function currentDevice() {
   return devices.find((device) => device.ip === selected);
 }
 
+const octet = /^(?:0|[1-9]\d{0,2})$/;
+
+function validIP(value) {
+  const parts = value.split('.');
+  if (parts.length !== 4 || !parts.every((part) => octet.test(part))) return false;
+  const [a, b, c, d] = parts.map(Number);
+  if (c > 255 || d > 255) return false;
+  return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+
 function render() {
   const device = currentDevice();
   const state = serverState === 'online' ? device?.state || 'unpaired' : serverState;
@@ -94,7 +105,7 @@ function render() {
   byId('connect').disabled = operation;
   byId('pair').textContent = session ? 'Enter code' : 'Add Chromecast';
   byId('pair').disabled = operation || serverState !== 'online';
-  byId('submit').disabled = operation;
+  byId('submit').disabled = operation || (!session && !validIP(ip.value.trim()));
   byId('save-alias').disabled = operation;
   byId('confirm-forget').disabled = operation;
 }
@@ -157,10 +168,20 @@ async function perform(action, feedback) {
   }
 }
 
+// The results region carries aria-busy; the live status sits outside it so
+// "Looking…" is announced instead of being held back while the scan runs.
+function setDiscoveryBusy(busy) {
+  byId('discovery-progress').dataset.busy = busy ? 'true' : 'false';
+  const results = byId('discovery-results');
+  if (busy) results.setAttribute('aria-busy', 'true');
+  else results.removeAttribute('aria-busy');
+}
+
 function stopDiscovery() {
   discoveryRequest?.abort();
   discoveryRequest = undefined;
   byId('scan').disabled = false;
+  setDiscoveryBusy(false);
 }
 
 async function scanDevices() {
@@ -171,7 +192,8 @@ async function scanDevices() {
   list.hidden = true;
   list.replaceChildren();
   byId('scan').disabled = true;
-  message(byId('discovery-status'), 'Looking on the local network…');
+  setDiscoveryBusy(true);
+  message(byId('discovery-status'), 'Looking for Chromecasts…');
   try {
     const nearby = await request('discover', undefined, 'GET', controller.signal);
     if (controller.signal.aborted) return;
@@ -192,8 +214,10 @@ async function scanDevices() {
       choose.setAttribute('aria-label', 'Use ' + device.ip + ' for ' + device.name);
       choose.hidden = device.paired;
       choose.addEventListener('click', () => {
+        manualEntry.open = true;
         ip.value = device.ip;
         byId('pair-alias').value = deviceAlias(device.name);
+        render();
         ip.focus();
       });
       list.append(row);
@@ -210,6 +234,7 @@ async function scanDevices() {
 }
 
 byId('scan').addEventListener('click', () => void scanDevices());
+ip.addEventListener('input', render);
 dialog.addEventListener('close', stopDiscovery);
 
 function showPairStep() {
@@ -222,7 +247,11 @@ function showPairStep() {
   code.disabled = !hasCode;
   code.required = hasCode;
   byId('submit').textContent = hasCode ? 'Confirm' : 'Show code';
-  if (dialog.open) (hasCode ? code : ip).focus();
+  if (dialog.open) {
+    if (hasCode) code.focus();
+    else if (manualEntry.open) ip.focus();
+    else manualEntry.querySelector('summary').focus();
+  }
   render();
 }
 
@@ -255,6 +284,7 @@ byId('close').addEventListener('click', () => dialog.close());
 
 byId('pair-form').addEventListener('submit', (event) => {
   event.preventDefault();
+  if (!session && !validIP(ip.value.trim())) return;
   void perform(async () => {
     if (!session) {
       const address = ip.value.trim();
