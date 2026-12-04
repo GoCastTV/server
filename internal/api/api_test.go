@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -19,14 +20,12 @@ type stubRemote struct{}
 func (stubRemote) StartPairing(context.Context, netip.Addr, *string) (remote.PairingInfo, error) {
 	return remote.PairingInfo{ID: "test", ExpiresAt: time.Now().Add(120 * time.Second)}, nil
 }
-
 func (stubRemote) ConfirmPairing(_ context.Context, _, code string) error {
 	if code == "" {
 		return remote.ErrInvalidCode
 	}
 	return nil
 }
-
 func (stubRemote) SendKey(context.Context, netip.Addr, remote.Key) error {
 	return remote.ErrPairingRequired
 }
@@ -113,4 +112,18 @@ type discoveryRemote struct {
 
 func (r discoveryRemote) Devices() []remote.DeviceStatus {
 	return []remote.DeviceStatus{{IP: r.saved}}
+}
+
+func TestDiscoverUnavailable(t *testing.T) {
+	handler := newHandler(stubRemote{}, func(context.Context) ([]discovery.Device, error) {
+		return nil, errors.New("discovery failed")
+	})
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/discover", nil))
+	if response.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status: %d, want 503", response.Code)
+	}
+	if body := response.Body.String(); !strings.Contains(body, "discovery_unavailable") {
+		t.Fatalf("body %q does not contain discovery_unavailable", body)
+	}
 }

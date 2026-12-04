@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/netip"
@@ -59,6 +60,7 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 		w.Header().Set("Cache-Control", "no-store")
 		devices, err := discover(r.Context())
 		if err != nil {
+			slog.Warn("discovery failed", "error", err)
 			writeFailure(w, failure{503, "discovery_unavailable", "Local device discovery is unavailable"})
 			return
 		}
