@@ -25,6 +25,8 @@ var (
 	ErrStorage           = errors.New("storage error")
 	ErrInvalidIP         = errors.New("invalid device IP")
 	ErrInvalidKey        = errors.New("invalid key")
+	ErrInvalidText       = errors.New("invalid text")
+	ErrIMENotSupported   = errors.New("IME not supported")
 )
 
 func classify(err error) error {

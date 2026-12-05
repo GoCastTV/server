@@ -20,11 +20,23 @@ var keyCodes = map[Key]p.RemoteKeyCode{
 	"back": 4, "home": 3, "power": 26, "volume_up": 24, "volume_down": 25,
 }
 
+const (
+	capabilityPing   int32 = 1
+	capabilityKey    int32 = 2
+	capabilityIME    int32 = 4
+	capabilityPower  int32 = 32
+	capabilityVolume int32 = 64
+)
+
 type controlSession struct {
 	*connection
-	ready, done chan struct{}
-	write       sync.Mutex
-	err         error // published by closing done
+	ready, done                    chan struct{}
+	write                          sync.Mutex
+	imeMu                          sync.Mutex
+	imeCounter, fieldCounter       int32
+	hasIMECounter, hasFieldCounter bool
+	capabilities                   int32
+	err                            error // published by closing done
 }
 
 func (c *Client) SendKey(ctx context.Context, ip netip.Addr, key Key) error {
@@ -161,7 +173,7 @@ func (s *controlSession) send(ctx context.Context, timeout time.Duration, msg *p
 }
 
 func (s *controlSession) run(negotiate, life context.Context, cfg Config) error {
-	const requested = 1 | 2 | 32 | 64
+	const requested = capabilityPing | capabilityKey | capabilityIME | capabilityPower | capabilityVolume
 	var active int32
 	configured, activated, ready := false, false, false
 	for {
@@ -190,8 +202,9 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 			}
 			configured = true
 			active = msg.RemoteConfigure.Code1 & requested
+			s.capabilities = active
 			slog.Debug("remote capabilities", "offered", msg.RemoteConfigure.Code1, "active", active)
-			if active&2 == 0 {
+			if active&capabilityKey == 0 {
 				return fmt.Errorf("%w: key capability unavailable", ErrProtocol)
 			}
 			reply = &p.RemoteMessage{RemoteConfigure: &p.RemoteConfigure{Code1: active, DeviceInfo: &p.RemoteDeviceInfo{
@@ -211,6 +224,37 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 				ready = true
 				close(s.ready)
 			}
+		case msg.RemoteImeKeyInject != nil:
+			inject := msg.RemoteImeKeyInject
+			s.imeMu.Lock()
+			if app := inject.GetAppInfo(); app != nil {
+				s.imeCounter = app.GetCounter()
+				// Zero key_inject counter means "not received" (batch fallback
+				// allowed); show_request always marks field counter received,
+				// even at zero. Matches androidtvremote2@5c907c6.
+				s.hasIMECounter = s.imeCounter != 0
+			}
+			if field := inject.GetTextFieldStatus(); field != nil {
+				s.fieldCounter = field.GetCounterField()
+				s.hasFieldCounter = s.fieldCounter != 0
+			}
+			s.imeMu.Unlock()
+		case msg.RemoteImeShowRequest != nil:
+			if field := msg.RemoteImeShowRequest.GetRemoteTextFieldStatus(); field != nil {
+				s.imeMu.Lock()
+				s.fieldCounter = field.GetCounterField()
+				s.hasFieldCounter = true
+				s.imeMu.Unlock()
+			}
+		case msg.RemoteImeBatchEdit != nil:
+			s.imeMu.Lock()
+			if !s.hasIMECounter {
+				s.imeCounter = msg.RemoteImeBatchEdit.GetImeCounter()
+			}
+			if !s.hasFieldCounter {
+				s.fieldCounter = msg.RemoteImeBatchEdit.GetFieldCounter()
+			}
+			s.imeMu.Unlock()
 		}
 		if reply != nil {
 			if err := s.send(ctx, cfg.Write, reply); err != nil {
@@ -218,4 +262,10 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 			}
 		}
 	}
+}
+
+// capabilities is written before close(s.ready) and read only after receiving
+// from ready, so it needs no extra lock. Do not move the write after ready.
+func (s *controlSession) supportsIME() bool {
+	return s.capabilities&capabilityIME != 0
 }

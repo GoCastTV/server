@@ -152,14 +152,14 @@ func TestPairingAndControlAcrossRestart(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if reply.GetRemoteConfigure().GetCode1() != 99 {
+		if reply.GetRemoteConfigure().GetCode1() != 99|4 {
 			return fmt.Errorf("incorrect capabilities")
 		}
 		reply, err = roundTrip(&p.RemoteMessage{RemoteSetActive: &p.RemoteSetActive{}})
 		if err != nil {
 			return err
 		}
-		if reply.GetRemoteSetActive().GetActive() != 99 {
+		if reply.GetRemoteSetActive().GetActive() != 99|4 {
 			return fmt.Errorf("incorrect active capabilities")
 		}
 		reply, err = roundTrip(&p.RemoteMessage{RemotePingRequest: &p.RemotePingRequest{Val1: 42}})
@@ -324,4 +324,242 @@ func keyListener(t *testing.T, tv *identity.Identity, keys []p.RemoteKeyCode, se
 		}
 		return nil
 	})
+}
+
+// textClient returns a client with one saved device and the TV identity whose
+// control listener the caller installs on c.controlPort.
+func textClient(t *testing.T) (*Client, netip.Addr, *identity.Identity) {
+	t.Helper()
+	dir := t.TempDir()
+	clientIdentity, _, err := identity.Ensure(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tv, _, err := identity.Ensure(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip := netip.MustParseAddr("192.168.1.38")
+	pin := storage.Pin(clientIdentity.Certificate.RawSubjectPublicKeyInfo)
+	if err := storage.Save(dir, map[netip.Addr]storage.Device{
+		ip: {
+			IP:        ip,
+			ClientPin: pin,
+			ServerPin: storage.Pin(tv.Certificate.RawSubjectPublicKeyInfo),
+			PairedAt:  time.Now().UTC(),
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Connect: time.Second, Handshake: time.Second, Protocol: time.Second, Write: time.Second, Idle: 5 * time.Second}
+	c, err := New(dir, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { c.Close() })
+	c.testDialIP = netip.MustParseAddr("127.0.0.1")
+	return c, ip, tv
+}
+
+// imeControl negotiates the given capabilities, feeds beforeStart inbound
+// messages, sends RemoteStart and then delegates to serve.
+func imeControl(t *testing.T, tv *identity.Identity, offered int32, beforeStart []*p.RemoteMessage, serve func(*tls.Conn, *bufio.Reader) error) uint16 {
+	t.Helper()
+	return listener(t, tv, func(conn *tls.Conn, r *bufio.Reader) error {
+		roundTrip := func(msg *p.RemoteMessage) (*p.RemoteMessage, error) {
+			if err := WriteMessage(conn, msg); err != nil {
+				return nil, err
+			}
+			var reply p.RemoteMessage
+			err := ReadMessage(r, &reply)
+			return &reply, err
+		}
+		reply, err := roundTrip(&p.RemoteMessage{RemoteConfigure: &p.RemoteConfigure{Code1: offered}})
+		if err != nil {
+			return err
+		}
+		if got := reply.GetRemoteConfigure().GetCode1(); got != offered {
+			return fmt.Errorf("configure code1 = %d, want %d", got, offered)
+		}
+		reply, err = roundTrip(&p.RemoteMessage{RemoteSetActive: &p.RemoteSetActive{}})
+		if err != nil {
+			return err
+		}
+		if got := reply.GetRemoteSetActive().GetActive(); got != offered {
+			return fmt.Errorf("active = %d, want %d", got, offered)
+		}
+		for _, msg := range beforeStart {
+			if err := WriteMessage(conn, msg); err != nil {
+				return err
+			}
+		}
+		if err := WriteMessage(conn, &p.RemoteMessage{RemoteStart: &p.RemoteStart{}}); err != nil {
+			return err
+		}
+		return serve(conn, r)
+	})
+}
+
+func readBatchEdit(t *testing.T, r *bufio.Reader) *p.RemoteImeBatchEdit {
+	t.Helper()
+	var msg p.RemoteMessage
+	if err := ReadMessage(r, &msg); err != nil {
+		t.Errorf("read batch edit: %v", err)
+		return nil
+	}
+	return msg.GetRemoteImeBatchEdit()
+}
+
+func TestSendTextUsesIMECounters(t *testing.T) {
+	c, ip, tv := textClient(t)
+	seen := make(chan *p.RemoteImeBatchEdit, 1)
+	c.controlPort = imeControl(t, tv, 99|4, []*p.RemoteMessage{
+		{RemoteImeKeyInject: &p.RemoteImeKeyInject{
+			AppInfo:         &p.RemoteAppInfo{Counter: 5},
+			TextFieldStatus: &p.RemoteTextFieldStatus{CounterField: 68},
+		}},
+		{RemoteImeShowRequest: &p.RemoteImeShowRequest{
+			RemoteTextFieldStatus: &p.RemoteTextFieldStatus{CounterField: 71},
+		}},
+	}, func(_ *tls.Conn, r *bufio.Reader) error {
+		seen <- readBatchEdit(t, r)
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+		t.Fatal(err)
+	}
+	edit := <-seen
+	if edit == nil {
+		t.Fatal("no batch edit received")
+	}
+	if edit.GetImeCounter() != 5 || edit.GetFieldCounter() != 71 {
+		t.Fatalf("counters = %d/%d, want 5/71", edit.GetImeCounter(), edit.GetFieldCounter())
+	}
+	infos := edit.GetEditInfo()
+	if len(infos) != 1 || infos[0].GetInsert() != 1 {
+		t.Fatalf("edit info = %v, want one insert", infos)
+	}
+	status := infos[0].GetTextFieldStatus()
+	if status.GetStart() != 4 || status.GetEnd() != 4 || status.GetValue() != "hola" {
+		t.Fatalf("status = start %d end %d value %q, want 4/4/\"hola\"", status.GetStart(), status.GetEnd(), status.GetValue())
+	}
+}
+
+func TestSendTextWithoutIME(t *testing.T) {
+	c, ip, tv := textClient(t)
+	checked := make(chan error, 1)
+	c.controlPort = imeControl(t, tv, 99, nil, func(conn *tls.Conn, r *bufio.Reader) error {
+		if err := conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond)); err != nil {
+			return err
+		}
+		var msg p.RemoteMessage
+		checked <- ReadMessage(r, &msg)
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); !errors.Is(err, ErrIMENotSupported) {
+		t.Fatalf("SendText without IME = %v, want %v", err, ErrIMENotSupported)
+	}
+	err := <-checked
+	if err == nil {
+		t.Fatal("SendText sent a message despite ErrIMENotSupported")
+	}
+	if ne, ok := errors.AsType[net.Error](err); !ok || !ne.Timeout() {
+		t.Fatalf("server read = %v, want a timeout", err)
+	}
+}
+
+func TestSendTextBatchFallback(t *testing.T) {
+	c, ip, tv := textClient(t)
+	seen := make(chan *p.RemoteImeBatchEdit, 1)
+	c.controlPort = imeControl(t, tv, 99|4, []*p.RemoteMessage{
+		{RemoteImeBatchEdit: &p.RemoteImeBatchEdit{ImeCounter: 9, FieldCounter: 4}},
+	}, func(_ *tls.Conn, r *bufio.Reader) error {
+		seen <- readBatchEdit(t, r)
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+		t.Fatal(err)
+	}
+	edit := <-seen
+	if edit == nil {
+		t.Fatal("no batch edit received")
+	}
+	if edit.GetImeCounter() != 9 || edit.GetFieldCounter() != 4 {
+		t.Fatalf("counters = %d/%d, want 9/4", edit.GetImeCounter(), edit.GetFieldCounter())
+	}
+}
+
+func TestSendTextZeroCounters(t *testing.T) {
+	c, ip, tv := textClient(t)
+	seen := make(chan *p.RemoteImeBatchEdit, 1)
+	c.controlPort = imeControl(t, tv, 99|4, []*p.RemoteMessage{
+		{RemoteImeKeyInject: &p.RemoteImeKeyInject{AppInfo: &p.RemoteAppInfo{Counter: 0}}},
+		{RemoteImeShowRequest: &p.RemoteImeShowRequest{
+			RemoteTextFieldStatus: &p.RemoteTextFieldStatus{CounterField: 0},
+		}},
+		{RemoteImeBatchEdit: &p.RemoteImeBatchEdit{ImeCounter: 7, FieldCounter: 8}},
+	}, func(_ *tls.Conn, r *bufio.Reader) error {
+		seen <- readBatchEdit(t, r)
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+		t.Fatal(err)
+	}
+	edit := <-seen
+	if edit == nil {
+		t.Fatal("no batch edit received")
+	}
+	// The zero key_inject counter was not received, so the batch edit filled it;
+	// the zero show_request counter was received, so the batch edit left it alone.
+	if edit.GetImeCounter() != 7 || edit.GetFieldCounter() != 0 {
+		t.Fatalf("counters = %d/%d, want 7/0", edit.GetImeCounter(), edit.GetFieldCounter())
+	}
+}
+
+func TestSendTextResetsCounters(t *testing.T) {
+	c, ip, tv := textClient(t)
+	first := make(chan *p.RemoteImeBatchEdit, 1)
+	c.controlPort = imeControl(t, tv, 99|4, []*p.RemoteMessage{
+		{RemoteImeKeyInject: &p.RemoteImeKeyInject{
+			AppInfo:         &p.RemoteAppInfo{Counter: 5},
+			TextFieldStatus: &p.RemoteTextFieldStatus{CounterField: 68},
+		}},
+	}, func(_ *tls.Conn, r *bufio.Reader) error {
+		first <- readBatchEdit(t, r)
+		if _, err := r.ReadByte(); !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+			return fmt.Errorf("expected control socket closure, got %v", err)
+		}
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+		t.Fatal(err)
+	}
+	if edit := <-first; edit == nil || edit.GetImeCounter() != 5 || edit.GetFieldCounter() != 68 {
+		t.Fatalf("first counters = %v, want 5/68", edit)
+	}
+
+	c.mu.Lock()
+	s := c.controls[ip]
+	c.mu.Unlock()
+	if s == nil {
+		t.Fatal("control session missing")
+	}
+	s.NetConn().Close()
+	<-s.done
+
+	second := make(chan *p.RemoteImeBatchEdit, 1)
+	c.controlPort = imeControl(t, tv, 99|4, nil, func(_ *tls.Conn, r *bufio.Reader) error {
+		second <- readBatchEdit(t, r)
+		return nil
+	})
+	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+		t.Fatal(err)
+	}
+	edit := <-second
+	if edit == nil {
+		t.Fatal("no batch edit received after reset")
+	}
+	if edit.GetImeCounter() != 0 || edit.GetFieldCounter() != 0 {
+		t.Fatalf("counters after reset = %d/%d, want 0/0", edit.GetImeCounter(), edit.GetFieldCounter())
+	}
 }
