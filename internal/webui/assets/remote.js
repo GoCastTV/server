@@ -540,11 +540,25 @@ textDialog.addEventListener('close', () => {
 });
 
 async function sendTextRequest(text) {
+  const target = textTarget;
+  const replace = textField.available;
   let failed = false;
+  let enterFailed = false;
   try {
-    await request('text', { ip: textTarget, text, replace: textField.available });
+    await request('text', { ip: target, text, replace });
     textInput.value = '';
-    message(byId('feedback'), text === '' ? 'Field cleared' : 'Text sent');
+    if (text !== '') {
+      try {
+        await request('key', { ip: target, key: 'enter' });
+      } catch (error) {
+        enterFailed = true;
+        const suffix = error.code === 'device_timeout' ? ' It may still have arrived.' : '';
+        message(byId('feedback'), 'Text sent, but Enter failed. ' + error.message + suffix);
+      }
+    }
+    if (!enterFailed) {
+      message(byId('feedback'), text === '' ? 'Field cleared' : 'Text sent');
+    }
     textDialog.close();
   } catch (error) {
     failed = true;

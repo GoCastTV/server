@@ -38,6 +38,9 @@ func TestRemoteTextFieldAssets(t *testing.T) {
 		{"empty hint", "The TV field is empty."},
 		{"prefill guard", "!textEdited && textInput.value === ''"},
 		{"late response guard", "load !== textLoad || !textDialog.open || target !== textTarget"},
+		{"enter key request", "request('key', { ip: target, key: 'enter' })"},
+		{"enter only for non-empty text", "if (text !== '') {"},
+		{"enter failure warning", "Text sent, but Enter failed."},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
