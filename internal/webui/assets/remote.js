@@ -8,6 +8,8 @@ const textDialog = byId('text-dialog');
 const textForm = byId('text-form');
 const textInput = byId('remote-text');
 const textFeedback = byId('text-feedback');
+const textHint = byId('text-hint');
+const defaultTextHint = textHint.textContent;
 const sendText = byId('send-text');
 const closeText = byId('close-text');
 const keyboard = byId('keyboard');
@@ -20,6 +22,10 @@ let serverState = 'loading';
 let forgetTarget = '';
 let aliasTarget = '';
 let textTarget = '';
+let textField = { available: false, text: '', label: '' };
+let textLoading = false;
+let textEdited = false;
+let textLoad = 0;
 let textPending = false;
 let textComposing = false;
 let operation = false;
@@ -131,12 +137,30 @@ function render() {
 }
 
 function renderText() {
-  sendText.disabled = textPending || !validText(textInput.value);
+  sendText.disabled = !canSend();
   textInput.disabled = textPending;
   closeText.disabled = textPending;
   if (textPending) textForm.setAttribute('aria-busy', 'true');
   else textForm.removeAttribute('aria-busy');
   sendText.dataset.busy = textPending ? 'true' : 'false';
+  const hint = textDialog.open ? textHintText() : defaultTextHint;
+  if (textHint.textContent !== hint) textHint.textContent = hint;
+}
+
+// The hint describes the fetched field, never the text the user has typed.
+function textHintText() {
+  if (textLoading) return 'Reading the TV’s current text…';
+  if (!textField.available) return 'Current TV text unavailable. Sending appends at the cursor.';
+  if (textField.text === '') return 'The TV field is empty.';
+  return 'Editing the TV’s current text.';
+}
+
+function canSend() {
+  if (textLoading || textPending) return false;
+  const text = textInput.value;
+  // An empty input clears a known non-empty field; otherwise it has nothing to send.
+  if (text === '') return textField.available && textField.text !== '';
+  return validText(text);
 }
 
 function renderDeviceList() {
@@ -416,14 +440,50 @@ byId('forget-form').addEventListener('submit', (event) => {
 keyboard.addEventListener('click', () => {
   if (textPending) return;
   textTarget = selected;
+  textField = { available: false, text: '', label: '' };
+  textEdited = false;
+  textLoading = true;
   textInput.value = '';
   message(textFeedback);
+  // Open and focus synchronously so the mobile keyboard keeps the tap gesture;
+  // the field lookup happens after the dialog is already usable.
   textDialog.showModal();
   textInput.focus();
   renderText();
+  void loadTextField();
 });
 
-textInput.addEventListener('input', renderText);
+async function loadTextField() {
+  const target = textTarget;
+  const load = ++textLoad;
+  try {
+    const status = await request('text/' + encodeURIComponent(target));
+    if (load !== textLoad || !textDialog.open || target !== textTarget) return;
+    textField = {
+      available: status?.available === true,
+      text: typeof status?.text === 'string' ? status.text : '',
+      label: typeof status?.label === 'string' ? status.label : '',
+    };
+    // Never overwrite something the user typed while the lookup was in flight.
+    if (textField.available && !textEdited && textInput.value === '' && !textPending) {
+      textInput.value = textField.text;
+      textInput.setSelectionRange(textField.text.length, textField.text.length);
+    }
+  } catch {
+    if (load !== textLoad || !textDialog.open || target !== textTarget) return;
+    textField = { available: false, text: '', label: '' };
+  } finally {
+    if (load === textLoad) {
+      textLoading = false;
+      renderText();
+    }
+  }
+}
+
+textInput.addEventListener('input', () => {
+  textEdited = true;
+  renderText();
+});
 textInput.addEventListener('compositionstart', () => { textComposing = true; });
 textInput.addEventListener('compositionend', () => { textComposing = false; });
 
@@ -465,8 +525,13 @@ textDialog.addEventListener('mousedown', (event) => {
 });
 
 textDialog.addEventListener('close', () => {
+  textLoad++;
   textPending = false;
+  textLoading = false;
   textComposing = false;
+  textEdited = false;
+  textTarget = '';
+  textField = { available: false, text: '', label: '' };
   textInput.value = '';
   message(textFeedback);
   renderText();
@@ -477,9 +542,9 @@ textDialog.addEventListener('close', () => {
 async function sendTextRequest(text) {
   let failed = false;
   try {
-    await request('text', { ip: textTarget, text });
+    await request('text', { ip: textTarget, text, replace: textField.available });
     textInput.value = '';
-    message(byId('feedback'), 'Text sent');
+    message(byId('feedback'), text === '' ? 'Field cleared' : 'Text sent');
     textDialog.close();
   } catch (error) {
     failed = true;
@@ -495,13 +560,13 @@ async function sendTextRequest(text) {
 
 textForm.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (textPending || textComposing) return;
+  if (textPending || textLoading || textComposing) return;
   const text = textInput.value;
-  if (!validText(text)) {
+  if (!canSend()) {
     renderText();
     return;
   }
-  if (new TextEncoder().encode(JSON.stringify({ ip: textTarget, text })).length > 4096) {
+  if (new TextEncoder().encode(JSON.stringify({ ip: textTarget, text, replace: textField.available })).length > 4096) {
     message(textFeedback, 'Text is too long. Shorten it and try again.');
     return;
   }

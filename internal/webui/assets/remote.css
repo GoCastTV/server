@@ -178,7 +178,7 @@ dialog .feedback { margin: 12px 0 0; }
 #send-text[data-busy="true"] { opacity: 1; }
 #send-text[data-busy="true"] .icon--majesticons { visibility: hidden; }
 #send-text[data-busy="true"] .spinner { visibility: visible; animation: discovery-spin .9s linear infinite; }
-#text-hint { margin: 10px 0 0; }
+#text-hint { margin: 10px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
 .feedback.error { color: #ff666e; }
 .device-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .device-row {
