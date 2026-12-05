@@ -223,7 +223,8 @@ button in the header opens **Send text**. The dialog reads the focused text
 field on the TV, shows its current text, and replaces the whole field when you
 send. It does not overwrite anything you type while it loads. If the field
 cannot be read, the dialog says so and sending appends at the cursor instead. An
-empty input clears a non-empty field that was read.
+empty input clears a non-empty field that was read. After a non-empty send the
+dialog also presses Enter to submit the field; a clear does not.
 
 You can also use the API from another terminal. Replace the example address with
 your Chromecast's IP address.
@@ -244,7 +245,7 @@ curl -i "$BASE/api/text/192.168.1.38"
 Starting a pairing session returns `201` with an ID that expires after 120
 seconds by default. Confirming it returns `204`. The available commands are
 `up`, `down`, `left`, `right`, `select`, `back`, `home`, `power`,
-`volume_up`, and `volume_down`.
+`volume_up`, `volume_down`, and `enter`.
 
 For key presses, `204` confirms that the message was written to the socket.
 Check the device to verify the result. Power and volume behavior depends on the
@@ -254,7 +255,10 @@ volume, select Chromecast under **Set up remote buttons → Volume control**.
 
 `POST /api/text` appends `text` at the cursor of the focused text field on the
 TV. This is the default when `replace` is absent or `false`, and it does not
-replace existing text or press Enter, so focus a text field on the TV first.
+replace existing text; the raw endpoint does not press Enter, so focus a text
+field on the TV first. The web dialog sends Enter after a non-empty send; use
+`POST /api/key` with `{"ip":"192.168.1.38","key":"enter"}` when calling the raw
+API and you want to submit the field.
 
 Send `"replace": true` to replace the whole focused field instead. When the TV
 has reported the current field, gocast-tv replaces its full range, and an empty
@@ -300,6 +304,12 @@ automatic retry, and a timeout may still have delivered the text. IME support is
 negotiated with the device: without it, text input returns `409` with
 `ime_not_supported` while key presses keep working. How the focused app applies
 the edit varies, and some apps ignore or reformat it.
+
+The web dialog sends Enter after a non-empty text send, so a search field
+submits. It does not send Enter when clearing a field. Enter behavior is still
+app-specific: in a multi-line field it may insert a newline instead of
+submitting. If Enter fails after the text was written, the dialog closes and the
+footer reports the Enter error; the text is already in the field.
 
 Replacement counts the reported field in Unicode code points. Whether the TV
 counts UTF-16 units instead for characters outside the Basic Multilingual Plane,
