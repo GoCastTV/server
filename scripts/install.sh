@@ -9,7 +9,7 @@ Usage: install.sh [options]
   --autoupdate       include compose.autoupdate.yaml
   --ref <ref>        git ref to download from (default "main")
   --env              create .env from example.env if it does not exist
-  --bind-ip <ip>     write GOCAST_TV_BIND_IP=<ip> in .env (implies --env)
+  --bind-ip <ip>     write SERVER_BIND_IP=<ip> in .env (implies --env)
   --no-start         download/write files only, do not run compose
   --base-url <url>   override the download base (advanced/testing)
   -h, --help         show usage
@@ -230,7 +230,7 @@ if [ -n "$bind_ip" ] && ! valid_ipv4 "$bind_ip"; then
 fi
 
 if [ -z "$base_url" ]; then
-  base_url="https://raw.githubusercontent.com/lucasmenendez/gocast-tv/$ref"
+  base_url="https://raw.githubusercontent.com/GoCastTV/server/$ref"
 fi
 while [ "${base_url%/}" != "$base_url" ]; do
   base_url="${base_url%/}"
@@ -268,8 +268,8 @@ if [ "$create_env" -eq 1 ]; then
 fi
 
 if [ -n "$bind_ip" ]; then
-  set_env_value "$dir/.env" GOCAST_TV_BIND_IP "$bind_ip"
-  echo "set GOCAST_TV_BIND_IP=$bind_ip in $dir_real/.env"
+  set_env_value "$dir/.env" SERVER_BIND_IP "$bind_ip"
+  echo "set SERVER_BIND_IP=$bind_ip in $dir_real/.env"
 fi
 
 if [ "$autoupdate" -eq 1 ]; then
@@ -309,7 +309,7 @@ fi
 bind_host="127.0.0.1"
 if [ -f "$dir/.env" ]; then
   env_ip="$(awk -F'=' '
-    $1 == "GOCAST_TV_BIND_IP" { sub(/^[^=]*=/, ""); print; exit }
+    $1 == "SERVER_BIND_IP" { sub(/^[^=]*=/, ""); print; exit }
   ' "$dir/.env")"
   env_ip="${env_ip%\"}"
   env_ip="${env_ip#\"}"
@@ -319,6 +319,6 @@ if [ -f "$dir/.env" ]; then
   esac
 fi
 
-echo "gocast-tv is starting at http://$bind_host:8080/"
+echo "GoCast TV Server is starting at http://$bind_host:8080/"
 echo "follow the logs with:"
 echo "  cd '$dir_real' && docker compose $display_args logs -f"

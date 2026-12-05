@@ -9,7 +9,7 @@ import (
 	"io"
 	"testing"
 
-	p "github.com/lucasmenendez/gocast-tv/internal/remote/protocol"
+	p "github.com/GoCastTV/server/internal/remote/protocol"
 	"google.golang.org/protobuf/proto"
 )
 

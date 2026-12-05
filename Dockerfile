@@ -14,7 +14,7 @@ COPY . .
 ARG TARGETOS
 ARG TARGETARCH
 RUN CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/certgen ./cmd/certgen && \
-    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/gocast-tv ./cmd/gocast-tv
+    CGO_ENABLED=0 GOOS="$TARGETOS" GOARCH="$TARGETARCH" go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
 RUN addgroup -S -g 10001 remote && \
@@ -22,9 +22,9 @@ RUN addgroup -S -g 10001 remote && \
     mkdir -p /data && chown 10001:10001 /data && chmod 0700 /data
 COPY --from=builder /out/ /usr/local/bin/
 COPY --chmod=755 deploy/entrypoint.sh /usr/local/bin/entrypoint.sh
-COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/gocast-tv/
-COPY proto/LICENSE /usr/share/licenses/gocast-tv/androidtvremote2.txt
-COPY licenses/*.txt /usr/share/licenses/gocast-tv/
+COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/licenses/server/
+COPY proto/LICENSE /usr/share/licenses/server/androidtvremote2.txt
+COPY licenses/*.txt /usr/share/licenses/server/
 ENV HTTP_ADDR=:8080 DATA_DIR=/data
 USER 10001:10001
 EXPOSE 8080

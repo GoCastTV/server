@@ -67,8 +67,8 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: gocast-tv:ci
+          tags: server:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - name: Smoke test
-        run: bash scripts/smoke-docker.sh gocast-tv:ci
+        run: bash scripts/smoke-docker.sh server:ci

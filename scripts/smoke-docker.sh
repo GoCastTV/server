@@ -28,7 +28,7 @@ start() {
     fi
     sleep 1
   done
-  echo "gocast-tv did not start listening" >&2
+  echo "server did not start listening" >&2
   return 1
 }
 

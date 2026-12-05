@@ -1,12 +1,12 @@
 services:
-  gocast-tv:
-    image: "${GOCAST_TV_IMAGE:-${GOTV_IMAGE:-ghcr.io/lucasmenendez/gocast-tv:latest}}"
+  server:
+    image: "${SERVER_IMAGE:-ghcr.io/gocasttv/server:latest}"
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
     ports:
-      - "${GOCAST_TV_BIND_IP:-${GOTV_BIND_IP:-127.0.0.1}}:8080:8080"
+      - "${SERVER_BIND_IP:-127.0.0.1}:8080:8080"
     volumes:
       - remote-data:/data
     read_only: true

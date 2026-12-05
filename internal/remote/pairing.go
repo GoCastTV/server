@@ -16,8 +16,8 @@ import (
 
 	"google.golang.org/protobuf/reflect/protoreflect"
 
-	p "github.com/lucasmenendez/gocast-tv/internal/remote/protocol"
-	"github.com/lucasmenendez/gocast-tv/internal/storage"
+	p "github.com/GoCastTV/server/internal/remote/protocol"
+	"github.com/GoCastTV/server/internal/storage"
 )
 
 type PairingInfo struct {

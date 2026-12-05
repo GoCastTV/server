@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	p "github.com/lucasmenendez/gocast-tv/internal/remote/protocol"
+	p "github.com/GoCastTV/server/internal/remote/protocol"
 )
 
 func (c *Client) SendText(ctx context.Context, ip netip.Addr, text string) error {

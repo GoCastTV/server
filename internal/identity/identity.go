@@ -15,7 +15,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/lucasmenendez/gocast-tv/internal/storage"
+	"github.com/GoCastTV/server/internal/storage"
 )
 
 type Identity struct {
@@ -150,7 +150,7 @@ func generate(dir string) error {
 	now := time.Now().UTC()
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial,
-		Subject:               pkix.Name{CommonName: "gocast-tv-" + hex.EncodeToString(subject)},
+		Subject:               pkix.Name{CommonName: "server-" + hex.EncodeToString(subject)},
 		NotBefore:             now.Add(-5 * time.Minute),
 		NotAfter:              now.AddDate(10, 0, 0),
 		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,

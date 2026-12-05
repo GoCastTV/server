@@ -1,7 +1,7 @@
-# gocast-tv
+# GoCast TV Server
 
-gocast-tv is a Go REST API and web remote for a Chromecast with Google TV. It uses
-Android TV Remote Protocol v2 over the local network. The host running gocast-tv must
+GoCast TV Server is a Go REST API and web remote for a Chromecast with Google TV. It uses
+Android TV Remote Protocol v2 over the local network. The host running GoCast TV Server must
 be able to reach the Chromecast on TCP ports 6467 (pairing) and 6466 (control).
 
 ## Web app screenshots
@@ -17,11 +17,11 @@ Docker selects the image for Linux AMD64 or ARM64, including a Raspberry Pi
 running 64-bit Raspberry Pi OS.
 
 ```sh
-docker run -d --name gocast-tv --restart unless-stopped \
+docker run -d --name server --restart unless-stopped \
   --read-only --cap-drop ALL --security-opt no-new-privileges:true \
   -p 127.0.0.1:8080:8080 \
-  -v gocast-tv-data:/data \
-  ghcr.io/lucasmenendez/gocast-tv:latest
+  -v server-data:/data \
+  ghcr.io/gocasttv/server:latest
 ```
 
 Open `http://127.0.0.1:8080`, select the **Chromecast** heading, and choose
@@ -43,7 +43,7 @@ that Docker Compose v2.24 or later is installed, and starts the service. Run it
 from an empty directory.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh | bash
 ```
 
 Choose the setup with flags. `--discovery` adds `compose.discovery.yaml`, and
@@ -51,16 +51,16 @@ Choose the setup with flags. `--discovery` adds `compose.discovery.yaml`, and
 
 | Setup | Command |
 |---|---|
-| Base | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash` |
-| Discovery | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --discovery` |
-| Auto-update | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --autoupdate` |
-| Both | `curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh \| bash -s -- --discovery --autoupdate` |
+| Base | `curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh \| bash` |
+| Discovery | `curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh \| bash -s -- --discovery` |
+| Auto-update | `curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh \| bash -s -- --autoupdate` |
+| Both | `curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh \| bash -s -- --discovery --autoupdate` |
 
 To bind the remote to the Docker host's LAN IP and create `.env`, pass
 `--bind-ip`. It implies `--env`, which creates `.env` from `example.env`.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash -s -- --discovery --bind-ip 192.168.1.20
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh | bash -s -- --discovery --bind-ip 192.168.1.20
 ```
 
 Other options: `--dir <path>` installs into another directory, `--ref v0.1.0`
@@ -70,7 +70,7 @@ Compose files instead of overwriting them. To review it before running, save it
 and read it.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh -o install.sh
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh -o install.sh
 less install.sh
 bash install.sh
 ```
@@ -83,7 +83,7 @@ Download the Compose file from GitHub and start
 the service from an empty directory.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.yaml -o compose.yaml
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/compose.yaml -o compose.yaml
 docker compose up -d
 ```
 
@@ -93,11 +93,11 @@ copy the example and edit it. If you downloaded only `compose.yaml`, fetch
 the example first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/example.env -o example.env
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/example.env -o example.env
 cp -n example.env .env
 ```
 
-Set `GOCAST_TV_BIND_IP` in `.env` to the Docker host's LAN IP to use the remote
+Set `SERVER_BIND_IP` in `.env` to the Docker host's LAN IP to use the remote
 from another device on a trusted network. Application settings such as
 `LOG_LEVEL` and `PAIRING_TIMEOUT` also go in `.env`. Run
 `docker compose up -d` again to apply changes. The `remote-data` volume preserves
@@ -107,14 +107,14 @@ The downloaded `compose.yaml` contains:
 
 ```yaml
 services:
-  gocast-tv:
-    image: "${GOCAST_TV_IMAGE:-${GOTV_IMAGE:-ghcr.io/lucasmenendez/gocast-tv:latest}}"
+  server:
+    image: "${SERVER_IMAGE:-ghcr.io/gocasttv/server:latest}"
     restart: unless-stopped
     env_file:
       - path: .env
         required: false
     ports:
-      - "${GOCAST_TV_BIND_IP:-${GOTV_BIND_IP:-127.0.0.1}}:8080:8080"
+      - "${SERVER_BIND_IP:-127.0.0.1}:8080:8080"
     volumes:
       - remote-data:/data
     read_only: true
@@ -140,19 +140,19 @@ The `--autoupdate` flag adds `compose.autoupdate.yaml`, or download it next to
 `compose.yaml`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.autoupdate.yaml -o compose.autoupdate.yaml
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/compose.autoupdate.yaml -o compose.autoupdate.yaml
 docker compose -f compose.yaml -f compose.autoupdate.yaml up -d
 ```
 
 This override adds a `watchtower` service that polls
-`ghcr.io/lucasmenendez/gocast-tv` every 300 seconds and removes the previous
+`ghcr.io/gocasttv/server` every 300 seconds and removes the previous
 image after an update. The Watchtower scope is the Compose project name, so it
 only touches containers that carry the same
 `com.centurylinklabs.watchtower.scope` label; other containers are left alone.
-The override labels the `gocast-tv` service and Watchtower itself.
+The override labels the `server` service and Watchtower itself.
 
 Automatic updates need a mutable image tag such as `latest`. If you pin
-`GOCAST_TV_IMAGE` to a fixed release like `v0.1.0`, Watchtower pulls the same
+`SERVER_IMAGE` to a fixed release like `v0.1.0`, Watchtower pulls the same
 image and nothing changes.
 
 Watchtower mounts `/var/run/docker.sock` so it can manage containers. Access to
@@ -184,20 +184,20 @@ multicast can reach the container. With the installer, run it from the same
 directory as your existing Compose files to keep the same volume:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/scripts/install.sh | bash -s -- --discovery
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh | bash -s -- --discovery
 ```
 
 If you downloaded the Compose files manually, fetch the override and start both:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/lucasmenendez/gocast-tv/main/compose.discovery.yaml -o compose.discovery.yaml
+curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/compose.discovery.yaml -o compose.discovery.yaml
 docker compose -f compose.yaml -f compose.discovery.yaml up -d
 ```
 
 This override requires Docker Compose v2.24 or newer because it uses the
 `!reset` tag.
 
-This uses `GOCAST_TV_BIND_IP` and port 8080 directly on the host. For native
+This uses `SERVER_BIND_IP` and port 8080 directly on the host. For native
 macOS development, no Compose override is needed. Docker Desktop's network
 behavior can prevent LAN multicast, so use the native binary to test
 discovery on macOS.
@@ -209,14 +209,14 @@ With Go 1.27.4, run these commands from the project root.
 ```sh
 make proto
 go run ./cmd/certgen -data-dir ./data
-go run ./cmd/gocast-tv
+go run ./cmd/server
 ```
 
 Open `http://127.0.0.1:8080` to use the web remote. On first use, enter the
 **Chromecast's local IP address** and the six-character code shown on the TV.
 Select the heading above the remote to manage saved devices. In that dialog,
 use **Add Chromecast** to pair, **Use** to switch devices, **Edit alias** to
-rename a device, or **Forget** to remove it from gocast-tv. An optional alias
+rename a device, or **Forget** to remove it from GoCast TV Server. An optional alias
 replaces “Chromecast” in the web remote heading when that device is selected. The
 status indicator reflects the selected device's control channel. The keyboard
 button in the header opens **Send text**. The dialog reads the focused text
@@ -261,7 +261,7 @@ field on the TV first. The web dialog sends Enter after a non-empty send; use
 API and you want to submit the field.
 
 Send `"replace": true` to replace the whole focused field instead. When the TV
-has reported the current field, gocast-tv replaces its full range, and an empty
+has reported the current field, GoCast TV Server replaces its full range, and an empty
 `text` clears a non-empty field. If the field is unknown or not safe to replace,
 the request appends instead. An empty `text` with no known non-empty field to
 clear returns `400` with `invalid_text`.
@@ -273,7 +273,7 @@ without connecting to the TV, with `Cache-Control: no-store`:
 {"available":true,"text":"The Lord of the Rings","start":0,"end":21,"label":"Search"}
 ```
 
-When there is no session, or the TV has not reported a field that gocast-tv can
+When there is no session, or the TV has not reported a field that GoCast TV Server can
 replace safely, it returns `{"available":false,"text":"","start":0,"end":0}`.
 `start` and `end` are the selection bounds reported by the TV, and `label` is
 omitted when the TV sends none. A device that is not saved returns `404`; an
@@ -283,19 +283,19 @@ invalid or non-private IPv4 address returns `400`. Open a session first with
 A field is available for replacement only when its value is valid UTF-8,
 single-line, at most 4 KiB (4096 bytes), free of control characters (U+0000 to
 U+001F, U+007F to U+009F) and U+2028/U+2029, and has coherent `start`/`end`
-bounds. gocast-tv keeps the latest field the TV reports, drops the old value
+bounds. GoCast TV Server keeps the latest field the TV reports, drops the old value
 when the app changes without a new status, and clears it when the connection
 closes.
 
 For append, `text` must contain a non-space character, fit on a single line,
 contain no control characters (U+0000 to U+001F, U+007F to U+009F) or
 U+2028/U+2029, and be valid UTF-8. The JSON body is limited to 4 KiB, and
-gocast-tv does not store or log the text. Unpaired JSON surrogate escapes are
+GoCast TV Server does not store or log the text. Unpaired JSON surrogate escapes are
 replaced with U+FFFD.
 
-The field text is transient and LAN-only. gocast-tv holds it in memory for the
+The field text is transient and LAN-only. GoCast TV Server holds it in memory for the
 life of the control session, and never persists, logs or caches it or puts it
-in a URL. The TV decides what it reports: gocast-tv does not detect or mask
+in a URL. The TV decides what it reports: GoCast TV Server does not detect or mask
 password fields, so keep the web remote and API on a trusted network.
 
 Both forms send one IME batch edit on the control connection. A `204` confirms
@@ -323,7 +323,7 @@ List saved devices with `GET /api/devices`. Each entry includes its `ip`,
 `{"alias":"Living room"}`. Use `{"alias":""}` to clear it. Aliases may contain
 up to 48 characters. To test the control channel without pressing
 a key, send `POST /api/connect` with `{"ip":"192.168.1.38"}`. Use
-`DELETE /api/devices/192.168.1.38` to remove that pairing from gocast-tv. Removal
+`DELETE /api/devices/192.168.1.38` to remove that pairing from GoCast TV Server. Removal
 closes its control connection and affects only the specified address.
 
 Use `GET /api/discover` to browse for up to three seconds for
@@ -335,7 +335,7 @@ received. Keep the server and Chromecast on the same multicast-capable LAN.
 The device registry is `DATA_DIR/devices.json` and the credentials are in
 `DATA_DIR/identity/`. Keep both when migrating an installation. A legacy
 `DATA_DIR/device.json` is imported automatically the first time the registry
-is opened. gocast-tv uses the Chromecast's IP address as its identifier. Give each
+is opened. GoCast TV Server uses the Chromecast's IP address as its identifier. Give each
 device a DHCP reservation if possible. If an address changes, pair the new
 address and forget the old entry.
 
@@ -344,15 +344,15 @@ address and forget the old entry.
 Build the ARM64 image on the Mac and load it on the Raspberry Pi.
 
 ```sh
-docker buildx build --platform linux/arm64 -t gocast-tv:local --load .
-docker save gocast-tv:local | ssh user@raspberry docker load
+docker buildx build --platform linux/arm64 -t server:local --load .
+docker save server:local | ssh user@raspberry docker load
 ```
 
-With `compose.yaml` on the Raspberry Pi, set `GOCAST_TV_BIND_IP` in `.env` to its
+With `compose.yaml` on the Raspberry Pi, set `SERVER_BIND_IP` in `.env` to its
 LAN address. Select the local image you just loaded and start the service.
 
 ```sh
-GOCAST_TV_IMAGE=gocast-tv:local docker compose up -d --pull never
+SERVER_IMAGE=server:local docker compose up -d --pull never
 docker compose logs
 ```
 
@@ -367,17 +367,11 @@ To verify persistence, send a key after `docker compose restart` or
 identity causes the initializer to exit before the server starts.
 `docker compose down -v` removes the volume and the identity.
 
-If you are upgrading an existing deployment, use the same Compose project
-name and volume. The service is now called `gocast-tv`. Run Compose with
-`--remove-orphans` on the first update to replace the old service container
-while keeping its data. Existing `GOTV_IMAGE` and `GOTV_BIND_IP` settings
-remain valid as fallbacks for the new `GOCAST_TV_*` names.
-
 ### Deploy a published image
 
 Compose uses `latest` by default. To pin a published release such as `v0.1.0`,
-set `GOCAST_TV_IMAGE=ghcr.io/lucasmenendez/gocast-tv:v0.1.0` in the Raspberry
-Pi's `.env` file. Leave `GOCAST_TV_BIND_IP` set to the Pi's LAN address and run:
+set `SERVER_IMAGE=ghcr.io/gocasttv/server:v0.1.0` in the Raspberry
+Pi's `.env` file. Leave `SERVER_BIND_IP` set to the Pi's LAN address and run:
 
 ```sh
 docker compose pull
@@ -435,9 +429,9 @@ GitHub Advanced Security enabled, set the Actions variable
 `ENABLE_DEPENDENCY_REVIEW=true`.
 
 A push of a version tag such as `v1.2.3` runs CI, publishes the
-`linux/amd64` and `linux/arm64` image under `ghcr.io/lucasmenendez/gocast-tv`,
+`linux/amd64` and `linux/arm64` image under `ghcr.io/gocasttv/server`,
 and smoke-tests the published image on both architectures. The workflow then
-creates a GitHub Release with `certgen` and `gocast-tv` archives for
+creates a GitHub Release with `certgen` and `server` archives for
 Linux and macOS (amd64 and arm64) and a `SHA256SUMS` file. The image includes
 provenance and an SBOM. Stable tags update `latest`. A tag such as
 `v1.2.3-rc.1` publishes a prerelease with its own image tag.

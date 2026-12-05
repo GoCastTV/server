@@ -14,9 +14,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/lucasmenendez/gocast-tv/internal/api"
-	"github.com/lucasmenendez/gocast-tv/internal/remote"
-	"github.com/lucasmenendez/gocast-tv/internal/webui"
+	"github.com/GoCastTV/server/internal/api"
+	"github.com/GoCastTV/server/internal/remote"
+	"github.com/GoCastTV/server/internal/webui"
 )
 
 func main() {

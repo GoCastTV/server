@@ -1,4 +1,4 @@
-module github.com/lucasmenendez/gocast-tv
+module github.com/GoCastTV/server
 
 go 1.27.4
 
