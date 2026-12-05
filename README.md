@@ -219,8 +219,11 @@ use **Add Chromecast** to pair, **Use** to switch devices, **Edit alias** to
 rename a device, or **Forget** to remove it from gocast-tv. An optional alias
 replaces “Chromecast” in the web remote heading when that device is selected. The
 status indicator reflects the selected device's control channel. The keyboard
-button in the header opens **Send text**, which types into the text field
-focused on the TV.
+button in the header opens **Send text**. The dialog reads the focused text
+field on the TV, shows its current text, and replaces the whole field when you
+send. It does not overwrite anything you type while it loads. If the field
+cannot be read, the dialog says so and sending appends at the cursor instead. An
+empty input clears a non-empty field that was read.
 
 You can also use the API from another terminal. Replace the example address with
 your Chromecast's IP address.
@@ -235,6 +238,7 @@ curl -i "$BASE/api/key" -H 'Content-Type: application/json' \
   -d '{"ip":"192.168.1.38","key":"home"}'
 curl -i "$BASE/api/text" -H 'Content-Type: application/json' \
   -d '{"ip":"192.168.1.38","text":"The Lord of the Rings"}'
+curl -i "$BASE/api/text/192.168.1.38"
 ```
 
 Starting a pairing session returns `201` with an ID that expires after 120
@@ -248,17 +252,59 @@ Chromecast's state, HDMI-CEC, and the audio setup. To test the Chromecast's own
 volume, select Chromecast under **Set up remote buttons → Volume control**.
 [Google support](https://support.google.com/chromecast/answer/10094150)
 
-`POST /api/text` inserts `text` at the cursor of the focused text field on the
-TV. It does not replace existing text or press Enter, so focus a text field on
-the TV first. A `204` confirms that the batch edit was written to the socket,
-not that the TV inserted it. There is no automatic retry, and a timeout may
-still have delivered the text. The text must contain a non-space character, fit
-on a single line, and contain no control characters (U+0000 to U+001F, U+007F
-to U+009F) or U+2028/U+2029, and it must be valid UTF-8. The JSON body is
-limited to 4 KiB, and gocast-tv does not store or log the text. Unpaired JSON
-surrogate escapes are replaced with U+FFFD. IME support is negotiated with the
-device: without it, text input returns `409` with `ime_not_supported` while key
-presses keep working. How a focused app handles the inserted text varies.
+`POST /api/text` appends `text` at the cursor of the focused text field on the
+TV. This is the default when `replace` is absent or `false`, and it does not
+replace existing text or press Enter, so focus a text field on the TV first.
+
+Send `"replace": true` to replace the whole focused field instead. When the TV
+has reported the current field, gocast-tv replaces its full range, and an empty
+`text` clears a non-empty field. If the field is unknown or not safe to replace,
+the request appends instead. An empty `text` with no known non-empty field to
+clear returns `400` with `invalid_text`.
+
+`GET /api/text/{ip}` returns the focused field from an existing control session
+without connecting to the TV, with `Cache-Control: no-store`:
+
+```json
+{"available":true,"text":"The Lord of the Rings","start":0,"end":21,"label":"Search"}
+```
+
+When there is no session, or the TV has not reported a field that gocast-tv can
+replace safely, it returns `{"available":false,"text":"","start":0,"end":0}`.
+`start` and `end` are the selection bounds reported by the TV, and `label` is
+omitted when the TV sends none. A device that is not saved returns `404`; an
+invalid or non-private IPv4 address returns `400`. Open a session first with
+`POST /api/connect`, a key press, or a text request.
+
+A field is available for replacement only when its value is valid UTF-8,
+single-line, at most 4 KiB (4096 bytes), free of control characters (U+0000 to
+U+001F, U+007F to U+009F) and U+2028/U+2029, and has coherent `start`/`end`
+bounds. gocast-tv keeps the latest field the TV reports, drops the old value
+when the app changes without a new status, and clears it when the connection
+closes.
+
+For append, `text` must contain a non-space character, fit on a single line,
+contain no control characters (U+0000 to U+001F, U+007F to U+009F) or
+U+2028/U+2029, and be valid UTF-8. The JSON body is limited to 4 KiB, and
+gocast-tv does not store or log the text. Unpaired JSON surrogate escapes are
+replaced with U+FFFD.
+
+The field text is transient and LAN-only. gocast-tv holds it in memory for the
+life of the control session, and never persists, logs or caches it or puts it
+in a URL. The TV decides what it reports: gocast-tv does not detect or mask
+password fields, so keep the web remote and API on a trusted network.
+
+Both forms send one IME batch edit on the control connection. A `204` confirms
+that the edit was written to the socket, not that the TV applied it. There is no
+automatic retry, and a timeout may still have delivered the text. IME support is
+negotiated with the device: without it, text input returns `409` with
+`ime_not_supported` while key presses keep working. How the focused app applies
+the edit varies, and some apps ignore or reformat it.
+
+Replacement counts the reported field in Unicode code points. Whether the TV
+counts UTF-16 units instead for characters outside the Basic Multilingual Plane,
+such as many emoji, is not yet confirmed on hardware, so replacing a field that
+contains them may be inaccurate.
 
 List saved devices with `GET /api/devices`. Each entry includes its `ip`,
 `alias`, `paired_at`, and control `state`. Include an optional `alias` in
