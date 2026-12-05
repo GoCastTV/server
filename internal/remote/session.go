@@ -6,8 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	p "github.com/lucasmenendez/gocast-tv/internal/remote/protocol"
 	"github.com/lucasmenendez/gocast-tv/internal/storage"
@@ -28,6 +31,11 @@ const (
 	capabilityVolume int32 = 64
 )
 
+// maxEditableFieldBytes bounds the focused field we are willing to replace.
+// The protocol carries no truncation flag, so anything larger is treated as
+// unavailable and replace falls back to append.
+const maxEditableFieldBytes = 4096
+
 type controlSession struct {
 	*connection
 	ready, done                    chan struct{}
@@ -36,6 +44,10 @@ type controlSession struct {
 	imeCounter, fieldCounter       int32
 	hasIMECounter, hasFieldCounter bool
 	capabilities                   int32
+	fieldValue                     string
+	fieldStart, fieldEnd           int32
+	fieldLabel, fieldApp           string
+	fieldKnown                     bool
 	err                            error // published by closing done
 }
 
@@ -227,14 +239,24 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 		case msg.RemoteImeKeyInject != nil:
 			inject := msg.RemoteImeKeyInject
 			s.imeMu.Lock()
+			field := inject.GetTextFieldStatus()
 			if app := inject.GetAppInfo(); app != nil {
+				if pkg := app.GetAppPackage(); pkg != "" && pkg != s.fieldApp {
+					s.fieldApp = pkg
+					// A status in this same message is authoritative and will
+					// win over the app-change invalidation below.
+					if field == nil {
+						s.invalidateFieldLocked()
+					}
+				}
 				s.imeCounter = app.GetCounter()
 				// Zero key_inject counter means "not received" (batch fallback
 				// allowed); show_request always marks field counter received,
 				// even at zero. Matches androidtvremote2@5c907c6.
 				s.hasIMECounter = s.imeCounter != 0
 			}
-			if field := inject.GetTextFieldStatus(); field != nil {
+			if field != nil {
+				s.setFieldLocked(field)
 				s.fieldCounter = field.GetCounterField()
 				s.hasFieldCounter = s.fieldCounter != 0
 			}
@@ -242,6 +264,7 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 		case msg.RemoteImeShowRequest != nil:
 			if field := msg.RemoteImeShowRequest.GetRemoteTextFieldStatus(); field != nil {
 				s.imeMu.Lock()
+				s.setFieldLocked(field)
 				s.fieldCounter = field.GetCounterField()
 				s.hasFieldCounter = true
 				s.imeMu.Unlock()
@@ -268,4 +291,85 @@ func (s *controlSession) run(negotiate, life context.Context, cfg Config) error 
 // from ready, so it needs no extra lock. Do not move the write after ready.
 func (s *controlSession) supportsIME() bool {
 	return s.capabilities&capabilityIME != 0
+}
+
+// setFieldLocked replaces the stored field when the reported value is safe to
+// fully replace. The caller must hold imeMu.
+func (s *controlSession) setFieldLocked(status *p.RemoteTextFieldStatus) {
+	if status == nil {
+		return
+	}
+	value, start, end := status.GetValue(), status.GetStart(), status.GetEnd()
+	if !editableField(value, start, end) {
+		s.invalidateFieldLocked()
+		return
+	}
+	s.fieldValue, s.fieldStart, s.fieldEnd = value, start, end
+	s.fieldLabel = status.GetLabel()
+	s.fieldKnown = true
+}
+
+// invalidateFieldLocked drops the stored field. The caller must hold imeMu.
+// fieldApp is kept so the next message for the same app does not invalidate.
+func (s *controlSession) invalidateFieldLocked() {
+	s.fieldValue, s.fieldStart, s.fieldEnd = "", 0, 0
+	s.fieldLabel = ""
+	s.fieldKnown = false
+}
+
+// editableField reports whether value can be replaced as a whole. Valid UTF-8,
+// no control characters or line/paragraph separators, at most 4096 bytes, and
+// coherent rune-based start/end bounds.
+func editableField(value string, start, end int32) bool {
+	if !utf8.ValidString(value) || len(value) > maxEditableFieldBytes {
+		return false
+	}
+	if start < 0 || end < start || end > int32(utf8.RuneCountInString(value)) {
+		return false
+	}
+	return !strings.ContainsFunc(value, func(r rune) bool {
+		return unicode.IsControl(r) || r == '\u2028' || r == '\u2029'
+	})
+}
+
+// TextField is the focused text field reported by the TV. Text is transient,
+// LAN-only state; it is never logged or persisted. The TV decides what it
+// reports, so no password or masked-field heuristic is applied here.
+type TextField struct {
+	Available bool   `json:"available"`
+	Text      string `json:"text"`
+	Start     int32  `json:"start"`
+	End       int32  `json:"end"`
+	Label     string `json:"label,omitempty"`
+}
+
+// TextStatus returns the focused field of an existing control session without
+// connecting. A missing device is ErrDeviceNotFound; a missing session or an
+// unknown or unsafe field returns the zero TextField.
+func (c *Client) TextStatus(ctx context.Context, ip netip.Addr) (TextField, error) {
+	if err := ctx.Err(); err != nil {
+		return TextField{}, err
+	}
+	c.mu.Lock()
+	_, exists := c.devices[ip]
+	s := c.controls[ip]
+	c.mu.Unlock()
+	if !exists {
+		return TextField{}, ErrDeviceNotFound
+	}
+	if s == nil {
+		return TextField{}, nil
+	}
+	s.imeMu.Lock()
+	defer s.imeMu.Unlock()
+	if !s.fieldKnown {
+		return TextField{}, nil
+	}
+	return TextField{
+		Available: true,
+		Text:      s.fieldValue,
+		Start:     s.fieldStart,
+		End:       s.fieldEnd,
+		Label:     s.fieldLabel,
+	}, nil
 }
