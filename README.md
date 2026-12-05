@@ -412,9 +412,33 @@ authenticate Docker with an account that can read the package before pulling.
 | `PROTOCOL_TIMEOUT` | `10s` |
 | `WRITE_TIMEOUT` | `1s` |
 | `REMOTE_IDLE_TIMEOUT` | `20s` |
+| `ACTION_QUEUE_CAPACITY` | `64` |
+| `ACTION_TTL` | `3s` |
 
 `certgen -data-dir` overrides `DATA_DIR`. The command reuses valid existing
 credentials.
+
+## Action queue
+
+`POST /api/key` and `POST /api/text` share one FIFO queue per server process,
+served by a single worker. The queue holds `ACTION_QUEUE_CAPACITY` pending
+actions, 64 by default with bounds 1..1024, plus one action in flight. Every
+device uses that same queue, so a slow device or operation delays the actions
+behind it (head-of-line blocking). A full queue returns `429` with
+`queue_full`; see [the API notes](#try-it-on-macos) for the response contract.
+
+`ACTION_TTL` is an absolute deadline measured from admission, not a per-action
+execution budget: it defaults to 3s with bounds 100ms..30s. An action still
+pending or in flight when its deadline passes is dropped. Accepted actions are
+not persisted and are not retried, and pending actions are dropped on shutdown,
+so a `202` does not guarantee the action reaches the TV.
+
+Because the TTL is short, call `POST /api/connect` to prewarm a cold device
+before a burst of actions; the web remote does this automatically. There is no
+per-action status endpoint, so after a `202` check the TV to confirm the effect.
+
+The defaults above apply only when the variable is unset. An explicit zero, or
+any value outside the stated bounds, fails at startup.
 
 ## Development
 
