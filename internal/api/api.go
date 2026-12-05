@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/lucasmenendez/gocast-tv/internal/discovery"
 	"github.com/lucasmenendez/gocast-tv/internal/remote"
@@ -21,6 +22,9 @@ type Remote interface {
 	StartPairing(context.Context, netip.Addr, *string) (remote.PairingInfo, error)
 	ConfirmPairing(context.Context, string, string) error
 	SendKey(context.Context, netip.Addr, remote.Key) error
+	SendText(context.Context, netip.Addr, string) error
+	ReplaceText(context.Context, netip.Addr, string) error
+	TextStatus(context.Context, netip.Addr) (remote.TextField, error)
 	Connect(context.Context, netip.Addr) error
 	Devices() []remote.DeviceStatus
 	DeleteDevice(context.Context, netip.Addr) error
@@ -37,6 +41,8 @@ var failures = map[error]failure{
 	remote.ErrDeviceNotFound:    {404, "device_not_found", "Chromecast is not registered"},
 	remote.ErrInvalidIP:         {400, "invalid_ip", "Expected a private IPv4 address"},
 	remote.ErrInvalidKey:        {400, "invalid_key", "Unsupported key"},
+	remote.ErrInvalidText:       {400, "invalid_text", "Text must be non-empty, single-line and contain no control characters"},
+	remote.ErrIMENotSupported:   {409, "ime_not_supported", "Device does not support text input"},
 	remote.ErrSessionNotFound:   {404, "pairing_session_not_found", "Pairing session not found"},
 	remote.ErrPairingInProgress: {409, "pairing_in_progress", "Pairing in progress"},
 	remote.ErrPairingRequired:   {409, "pairing_required", "Device must be paired before sending commands"},
@@ -141,6 +147,46 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 		}
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("POST /api/text", func(w http.ResponseWriter, r *http.Request) {
+		var input struct {
+			IP      *string `json:"ip"`
+			Text    *string `json:"text"`
+			Replace bool    `json:"replace"`
+		}
+		if !decodeText(w, r, &input) {
+			return
+		}
+		if input.IP == nil || input.Text == nil {
+			invalid(w)
+			return
+		}
+		ip, ok := deviceIP(w, *input.IP)
+		if !ok {
+			return
+		}
+		send := client.SendText
+		if input.Replace {
+			send = client.ReplaceText
+		}
+		if err := send(r.Context(), ip, *input.Text); err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /api/text/{ip}", func(w http.ResponseWriter, r *http.Request) {
+		ip, ok := deviceIP(w, r.PathValue("ip"))
+		if !ok {
+			return
+		}
+		status, err := client.TextStatus(r.Context(), ip)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResponse(w, http.StatusOK, status)
+	})
 	mux.HandleFunc("GET /api/devices", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		jsonResponse(w, 200, client.Devices())
@@ -201,7 +247,7 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var method string
 		switch r.URL.Path {
-		case "/api/pairing", "/api/pairing/confirm", "/api/key", "/api/connect":
+		case "/api/pairing", "/api/pairing/confirm", "/api/key", "/api/text", "/api/connect":
 			method = http.MethodPost
 		case "/api/devices", "/api/discover":
 			method = http.MethodGet
@@ -211,6 +257,9 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 				if r.Method == http.MethodPatch {
 					method = http.MethodPatch
 				}
+			}
+			if ip, ok := strings.CutPrefix(r.URL.Path, "/api/text/"); ok && ip != "" && !strings.Contains(ip, "/") {
+				method = http.MethodGet
 			}
 		}
 		if method == "" {
@@ -242,10 +291,34 @@ func deviceIP(w http.ResponseWriter, input string) (netip.Addr, bool) {
 }
 
 func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	body, ok := readBody(w, r)
+	if !ok {
+		return false
+	}
+	return decodeBody(w, body, dst)
+}
+
+// decodeText is decode plus a raw UTF-8 check. The check runs on the HTTP body
+// bytes before JSON decoding so non-UTF-8 input is rejected as ErrInvalidText
+// instead of reaching the decoder. Unpaired JSON surrogate escapes inside an
+// otherwise valid body are still replaced with U+FFFD by encoding/json.
+func decodeText(w http.ResponseWriter, r *http.Request, dst any) bool {
+	body, ok := readBody(w, r)
+	if !ok {
+		return false
+	}
+	if !utf8.Valid(body) {
+		WriteError(w, remote.ErrInvalidText)
+		return false
+	}
+	return decodeBody(w, body, dst)
+}
+
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || media != "application/json" {
 		writeFailure(w, failure{415, "unsupported_media_type", "Expected application/json"})
-		return false
+		return nil, false
 	}
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
 	if err != nil {
@@ -254,8 +327,12 @@ func decode(w http.ResponseWriter, r *http.Request, dst any) bool {
 		} else {
 			invalid(w)
 		}
-		return false
+		return nil, false
 	}
+	return body, true
+}
+
+func decodeBody(w http.ResponseWriter, body []byte, dst any) bool {
 	decoder := json.NewDecoder(bytes.NewReader(body))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(dst) != nil || decoder.Decode(new(any)) != io.EOF {

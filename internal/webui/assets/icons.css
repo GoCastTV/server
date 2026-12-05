@@ -4,7 +4,7 @@
  * Lucide "power", ISC: https://icon-sets.iconify.design/lucide/
  *
  * Regenerate with:
- *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line,edit-pen-2-line,trash-line,monitor-line,chromecast-line&format=expanded"
+ *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line,edit-pen-2-line,trash-line,monitor-line,chromecast-line,keyboard-line,send-line,close-line&format=expanded"
  *   curl -fsSL "https://api.iconify.design/lucide.css?icons=power&format=expanded"
  *
  * Licenses: licenses/majesticons.txt and licenses/lucide.txt.
@@ -73,6 +73,18 @@
 
 .icon--majesticons--chromecast-line {
   --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2'%3E%3Cpath d='M3 20h.01M7 20a4 4 0 0 0-4-4m8 4a8 8 0 0 0-8-8'/%3E%3Cpath d='M3 8.5V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.icon--majesticons--keyboard-line {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M10 14h4m8 2V8a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2m-8-6h.01M18 10h.01M10 10h.01M6 10h.01M6 14h.01M18 14h.01'/%3E%3C/svg%3E");
+}
+
+.icon--majesticons--send-line {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m6 12l-3 9l18-9L3 3zm0 0h6'/%3E%3C/svg%3E");
+}
+
+.icon--majesticons--close-line {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M12 12L7 7m5 5l5 5m-5-5l5-5m-5 5l-5 5'/%3E%3C/svg%3E");
 }
 
 .icon--lucide {
