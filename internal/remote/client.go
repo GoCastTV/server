@@ -59,9 +59,11 @@ type Client struct {
 	rejected                 map[netip.Addr]bool
 	ctx                      context.Context
 	cancel                   context.CancelFunc
-	operation                sync.Mutex
+	gate                     chan struct{}
 	mu                       sync.Mutex
 	workers                  sync.WaitGroup
+	queueWG                  sync.WaitGroup // queue worker lifetime; Task 3 adds Add/Done.
+	closeOnce                sync.Once
 	pairingPort, controlPort uint16
 	testDialIP               netip.Addr
 }
@@ -86,11 +88,22 @@ func New(dir string, cfg Config) (*Client, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Client{cfg: cfg, identity: id, dir: dir, clientPin: pin, devices: d, controls: make(map[netip.Addr]*controlSession), rejected: make(map[netip.Addr]bool), ctx: ctx, cancel: cancel, pairingPort: 6467, controlPort: 6466}, nil
+	gate := make(chan struct{}, 1)
+	gate <- struct{}{}
+	return &Client{cfg: cfg, identity: id, dir: dir, clientPin: pin, devices: d, controls: make(map[netip.Addr]*controlSession), rejected: make(map[netip.Addr]bool), ctx: ctx, cancel: cancel, gate: gate, pairingPort: 6467, controlPort: 6466}, nil
 }
 
+// begin acquires the operation gate for an administrative operation without
+// blocking. While a pairing session is active it reports ErrPairingInProgress;
+// otherwise a held gate reports ErrBusy. The gate is released exactly once by
+// the returned function.
 func (c *Client) begin(ctx context.Context) (context.Context, func(), error) {
-	if !c.operation.TryLock() {
+	if c.ctx.Err() != nil {
+		return nil, nil, ErrUnavailable
+	}
+	select {
+	case <-c.gate:
+	default:
 		c.mu.Lock()
 		pairing := c.pair != nil
 		c.mu.Unlock()
@@ -100,12 +113,33 @@ func (c *Client) begin(ctx context.Context) (context.Context, func(), error) {
 		return nil, nil, ErrBusy
 	}
 	if c.ctx.Err() != nil {
-		c.operation.Unlock()
+		c.gate <- struct{}{}
 		return nil, nil, ErrUnavailable
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(c.ctx, cancel)
-	return ctx, func() { stop(); cancel(); c.operation.Unlock() }, nil
+	return ctx, func() { stop(); cancel(); c.gate <- struct{}{} }, nil
+}
+
+// beginQueued waits for the operation gate until ctx is done or the client is
+// closed. Unlike begin it never reports ErrBusy: a queued action waits for an
+// administrative operation instead of being rejected. The gate is released
+// exactly once by the returned function.
+func (c *Client) beginQueued(ctx context.Context) (context.Context, func(), error) {
+	select {
+	case <-c.gate:
+	case <-ctx.Done():
+		return nil, nil, ctx.Err()
+	case <-c.ctx.Done():
+		return nil, nil, ErrUnavailable
+	}
+	if c.ctx.Err() != nil {
+		c.gate <- struct{}{}
+		return nil, nil, ErrUnavailable
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(c.ctx, cancel)
+	return ctx, func() { stop(); cancel(); c.gate <- struct{}{} }, nil
 }
 
 func (c *Client) dial(ctx context.Context, ip netip.Addr, port uint16, pin string) (*connection, error) {
@@ -145,19 +179,26 @@ func (c *Client) dial(ctx context.Context, ip netip.Addr, port uint16, pin strin
 	return &connection{conn, bufio.NewReader(conn)}, nil
 }
 
+// Close shuts the client down. It is idempotent: concurrent and repeated calls
+// wait for the same shutdown. Pending queued actions are dropped rather than
+// drained, the gate channel is never closed, and the gate token is released
+// exactly once so later calls observe ErrUnavailable instead of a held gate.
 func (c *Client) Close() error {
-	c.cancel()
-	c.operation.Lock()
-	defer c.operation.Unlock()
-	c.mu.Lock()
-	if c.pair != nil {
-		c.finishPairLocked(c.pair)
-	}
-	for _, control := range c.controls {
-		control.NetConn().Close()
-	}
-	c.mu.Unlock()
-	c.workers.Wait()
+	c.closeOnce.Do(func() {
+		c.cancel()
+		c.queueWG.Wait()
+		<-c.gate
+		c.mu.Lock()
+		if c.pair != nil {
+			c.finishPairLocked(c.pair)
+		}
+		for _, control := range c.controls {
+			control.NetConn().Close()
+		}
+		c.mu.Unlock()
+		c.workers.Wait()
+		c.gate <- struct{}{}
+	})
 	return nil
 }
 

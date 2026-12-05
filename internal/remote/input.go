@@ -20,6 +20,13 @@ func (c *Client) SendText(ctx context.Context, ip netip.Addr, text string) error
 		return err
 	}
 	defer end()
+	return c.sendTextLocked(ctx, ip, text)
+}
+
+// sendTextLocked sends text while the caller holds the operation gate. It does
+// not reacquire the gate; callers outside the package must go through SendText
+// or the queue worker.
+func (c *Client) sendTextLocked(ctx context.Context, ip netip.Addr, text string) error {
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
 		return err
@@ -52,6 +59,13 @@ func (c *Client) ReplaceText(ctx context.Context, ip netip.Addr, text string) er
 		return err
 	}
 	defer end()
+	return c.replaceTextLocked(ctx, ip, text)
+}
+
+// replaceTextLocked replaces the focused field while the caller holds the
+// operation gate. It does not reacquire the gate; callers outside the package
+// must go through ReplaceText or the queue worker.
+func (c *Client) replaceTextLocked(ctx context.Context, ip netip.Addr, text string) error {
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
 		return err

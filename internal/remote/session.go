@@ -53,8 +53,7 @@ type controlSession struct {
 }
 
 func (c *Client) SendKey(ctx context.Context, ip netip.Addr, key Key) error {
-	code, ok := keyCodes[key]
-	if !ok {
+	if _, ok := keyCodes[key]; !ok {
 		return ErrInvalidKey
 	}
 	ctx, end, err := c.begin(ctx)
@@ -62,6 +61,14 @@ func (c *Client) SendKey(ctx context.Context, ip netip.Addr, key Key) error {
 		return err
 	}
 	defer end()
+	return c.sendKeyLocked(ctx, ip, key)
+}
+
+// sendKeyLocked sends a key while the caller holds the operation gate. It does
+// not reacquire the gate; callers outside the package must go through SendKey
+// or the queue worker.
+func (c *Client) sendKeyLocked(ctx context.Context, ip netip.Addr, key Key) error {
+	code := keyCodes[key]
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
 		return err
