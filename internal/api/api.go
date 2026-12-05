@@ -23,6 +23,8 @@ type Remote interface {
 	ConfirmPairing(context.Context, string, string) error
 	SendKey(context.Context, netip.Addr, remote.Key) error
 	SendText(context.Context, netip.Addr, string) error
+	ReplaceText(context.Context, netip.Addr, string) error
+	TextStatus(context.Context, netip.Addr) (remote.TextField, error)
 	Connect(context.Context, netip.Addr) error
 	Devices() []remote.DeviceStatus
 	DeleteDevice(context.Context, netip.Addr) error
@@ -147,8 +149,9 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 	})
 	mux.HandleFunc("POST /api/text", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
-			IP   *string `json:"ip"`
-			Text *string `json:"text"`
+			IP      *string `json:"ip"`
+			Text    *string `json:"text"`
+			Replace bool    `json:"replace"`
 		}
 		if !decodeText(w, r, &input) {
 			return
@@ -161,11 +164,28 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 		if !ok {
 			return
 		}
-		if err := client.SendText(r.Context(), ip, *input.Text); err != nil {
+		send := client.SendText
+		if input.Replace {
+			send = client.ReplaceText
+		}
+		if err := send(r.Context(), ip, *input.Text); err != nil {
 			WriteError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /api/text/{ip}", func(w http.ResponseWriter, r *http.Request) {
+		ip, ok := deviceIP(w, r.PathValue("ip"))
+		if !ok {
+			return
+		}
+		status, err := client.TextStatus(r.Context(), ip)
+		if err != nil {
+			WriteError(w, err)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		jsonResponse(w, http.StatusOK, status)
 	})
 	mux.HandleFunc("GET /api/devices", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -237,6 +257,9 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 				if r.Method == http.MethodPatch {
 					method = http.MethodPatch
 				}
+			}
+			if ip, ok := strings.CutPrefix(r.URL.Path, "/api/text/"); ok && ip != "" && !strings.Contains(ip, "/") {
+				method = http.MethodGet
 			}
 		}
 		if method == "" {
