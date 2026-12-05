@@ -30,7 +30,7 @@ func TestRemoteTextFieldAssets(t *testing.T) {
 	cases := []struct{ name, want string }{
 		{"field lookup", "request('text/' + encodeURIComponent(target))"},
 		{"replace flag", "replace: textField.available"},
-		{"cleared feedback", "text === '' ? 'Field cleared' : 'Text sent'"},
+		{"cleared feedback", "text === '' ? 'Clear queued' : 'Text queued'"},
 		{"default hint", "const defaultTextHint = textHint.textContent"},
 		{"loading hint", "Reading the TV’s current text…"},
 		{"editing hint", "Editing the TV’s current text."},
@@ -38,9 +38,23 @@ func TestRemoteTextFieldAssets(t *testing.T) {
 		{"empty hint", "The TV field is empty."},
 		{"prefill guard", "!textEdited && textInput.value === ''"},
 		{"late response guard", "load !== textLoad || !textDialog.open || target !== textTarget"},
-		{"enter key request", "request('key', { ip: target, key: 'enter' })"},
+		{"enter key request", "enqueueKey('enter', target)"},
 		{"enter only for non-empty text", "if (text !== '') {"},
-		{"enter failure warning", "Text sent, but Enter failed."},
+		{"enter failure warning", "Text queued, but Enter failed."},
+		{"202 accepted", "if (response.status === 202 || response.status === 204) return;"},
+		{"queue full translation", "queue_full: '"},
+		{"local queue limit", "const QUEUE_LIMIT = 64;"},
+		{"local queue ttl", "const QUEUE_TTL = 30000;"},
+		{"discard by target", "target !== undefined && item.target !== target"},
+		{"shared prewarm", "warming.get(target)"},
+		{"drain prewarm", "await ensureWarm(item.target)"},
+		{"warmed prune", "for (const ip of warmed) {"},
+		{"warmed prune delete", "if (!present.has(ip)) warmed.delete(ip)"},
+		{"key enqueue", "enqueueKey(button.dataset.key)"},
+		{"text enqueue", "enqueueText({ ip: target, text, replace: textField.available })"},
+		{"key error refresh", "message(byId('feedback'), error.code === 'queue_full' ? errors.queue_full : error.message);\n  void refresh();"},
+		{"text error refresh", "message(textFeedback, error.message + suffix);\n    void refresh();"},
+		{"refresh guard", "if (refreshing) return;"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -49,7 +63,7 @@ func TestRemoteTextFieldAssets(t *testing.T) {
 			}
 		})
 	}
-	for _, forbidden := range []string{"localStorage", "sessionStorage"} {
+	for _, forbidden := range []string{"localStorage", "sessionStorage", "Field cleared", "Text sent"} {
 		t.Run("no "+forbidden, func(t *testing.T) {
 			if strings.Contains(body, forbidden) {
 				t.Errorf("remote.js must not use %s", forbidden)
