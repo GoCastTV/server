@@ -60,7 +60,7 @@ const errors = {
   device_identity_changed: 'The Chromecast identity changed. Pair it again.',
   device_timeout: 'The Chromecast took too long to respond.',
   protocol_error: 'The Chromecast returned an unexpected response.',
-  storage_error: 'gocast-tv could not save the pairing.',
+  storage_error: 'GoCast TV Server could not save the pairing.',
 };
 
 function message(element, value = '') {
@@ -83,12 +83,12 @@ async function request(path, payload, method = payload === undefined ? 'GET' : '
   try {
     response = await fetch('/api/' + path, options);
   } catch {
-    throw new Error('Could not reach gocast-tv.');
+    throw new Error('Could not reach GoCast TV Server.');
   }
   if (response.status === 204) return;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw Object.assign(new Error(errors[data.error] || 'gocast-tv could not complete the request.'), { code: data.error });
+    throw Object.assign(new Error(errors[data.error] || 'GoCast TV Server could not complete the request.'), { code: data.error });
   }
   return data;
 }

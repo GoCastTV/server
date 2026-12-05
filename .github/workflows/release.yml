@@ -61,11 +61,13 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Lowercase repository path
+        run: echo "REPO_LOWER=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Image metadata
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ env.REPO_LOWER }}
           flavor: latest=false
           tags: |
             type=raw,value=${{ github.ref_name }}
@@ -111,9 +113,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Lowercase repository path
+        run: echo "REPO_LOWER=${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
       - name: Run published image
         env:
-          IMAGE: ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}
+          IMAGE: ghcr.io/${{ env.REPO_LOWER }}@${{ needs.image.outputs.digest }}
           PLATFORM: ${{ matrix.platform }}
         run: |
           image="${IMAGE,,}"

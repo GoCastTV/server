@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"os"
 
-	"github.com/lucasmenendez/gocast-tv/internal/identity"
+	"github.com/GoCastTV/server/internal/identity"
 )
 
 func main() {

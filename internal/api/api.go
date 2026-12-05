@@ -14,8 +14,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/lucasmenendez/gocast-tv/internal/discovery"
-	"github.com/lucasmenendez/gocast-tv/internal/remote"
+	"github.com/GoCastTV/server/internal/discovery"
+	"github.com/GoCastTV/server/internal/remote"
 )
 
 type Remote interface {

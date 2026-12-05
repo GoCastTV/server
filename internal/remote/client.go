@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lucasmenendez/gocast-tv/internal/identity"
-	"github.com/lucasmenendez/gocast-tv/internal/storage"
+	"github.com/GoCastTV/server/internal/identity"
+	"github.com/GoCastTV/server/internal/storage"
 )
 
 type Config struct {

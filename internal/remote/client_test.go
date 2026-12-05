@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lucasmenendez/gocast-tv/internal/identity"
-	p "github.com/lucasmenendez/gocast-tv/internal/remote/protocol"
-	"github.com/lucasmenendez/gocast-tv/internal/storage"
+	"github.com/GoCastTV/server/internal/identity"
+	p "github.com/GoCastTV/server/internal/remote/protocol"
+	"github.com/GoCastTV/server/internal/storage"
 	"google.golang.org/protobuf/proto"
 )
 

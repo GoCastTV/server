@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/lucasmenendez/gocast-tv/internal/storage"
+	"github.com/GoCastTV/server/internal/storage"
 )
 
 type DeviceStatus struct {

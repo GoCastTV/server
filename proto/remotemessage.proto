@@ -3,7 +3,7 @@
 
 syntax = "proto3";
 
-option go_package = "github.com/lucasmenendez/gocast-tv/internal/remote/protocol";
+option go_package = "github.com/GoCastTV/server/internal/remote/protocol";
 package remote;
 
 message RemoteAppLinkLaunchRequest {

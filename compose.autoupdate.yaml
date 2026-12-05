@@ -1,5 +1,5 @@
 services:
-  gocast-tv:
+  server:
     labels:
       com.centurylinklabs.watchtower.scope: "${COMPOSE_PROJECT_NAME}"
 
