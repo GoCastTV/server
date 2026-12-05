@@ -1041,6 +1041,44 @@ func TestEnqueueAdmissionErrors(t *testing.T) {
 	}
 }
 
+func TestReadyControlLocked(t *testing.T) {
+	c, _ := queueClient(t, queueConfig(), queueIP1)
+	defer c.Close()
+	readyOnly := &controlSession{ready: make(chan struct{}), done: make(chan struct{})}
+	close(readyOnly.ready)
+	both := &controlSession{ready: make(chan struct{}), done: make(chan struct{})}
+	close(both.ready)
+	close(both.done)
+	connecting := &controlSession{ready: make(chan struct{}), done: make(chan struct{})}
+
+	tests := []struct {
+		name    string
+		session *controlSession
+		want    bool
+	}{
+		{"ready and closed", both, false},
+		{"ready", readyOnly, true},
+		{"connecting", connecting, false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			c.mu.Lock()
+			previous := c.controls[queueIP1]
+			c.controls[queueIP1] = test.session
+			_, _, ok := c.readyControlLocked(queueIP1)
+			if previous == nil {
+				delete(c.controls, queueIP1)
+			} else {
+				c.controls[queueIP1] = previous
+			}
+			c.mu.Unlock()
+			if ok != test.want {
+				t.Fatalf("readyControlLocked = %t, want %t", ok, test.want)
+			}
+		})
+	}
+}
+
 func TestEnqueueContextCanceled(t *testing.T) {
 	c, tv := queueClient(t, queueConfig(), queueIP1)
 	defer c.Close()

@@ -184,10 +184,15 @@ func (c *Client) readyControlLocked(ip netip.Addr) (*controlSession, uint64, boo
 	if s == nil {
 		return nil, 0, false
 	}
+	// A session that reached ready and later closed has both channels closed;
+	// check done first so it is never reported as ready.
 	select {
-	case <-s.ready:
 	case <-s.done:
 		return nil, 0, false
+	default:
+	}
+	select {
+	case <-s.ready:
 	default:
 		return nil, 0, false
 	}
