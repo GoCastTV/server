@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#202020">
   <title>Chromecast Remote · gocast-tv</title>
+  <link rel="stylesheet" href="/icons.css">
   <link rel="stylesheet" href="/remote.css">
   <script type="module" src="/remote.js"></script>
 </head>
@@ -18,23 +19,23 @@
           <span class="device-ip" id="selected-ip" hidden></span>
         </button>
       </h1>
-      <button class="power" type="button" data-key="power" aria-label="Power" disabled><span aria-hidden="true">⏻</span></button>
+      <button class="power" type="button" data-key="power" aria-label="Power" disabled><span class="icon--lucide icon--lucide--power" aria-hidden="true"></span></button>
     </header>
     <div class="dpad" role="group" aria-label="Navigation">
-      <button class="up" type="button" data-key="up" aria-label="Up" disabled><i aria-hidden="true"></i></button>
-      <button class="left" type="button" data-key="left" aria-label="Left" disabled><i aria-hidden="true"></i></button>
+      <button class="up" type="button" data-key="up" aria-label="Up" disabled><span class="icon--majesticons icon--majesticons--chevron-up-line" aria-hidden="true"></span></button>
+      <button class="left" type="button" data-key="left" aria-label="Left" disabled><span class="icon--majesticons icon--majesticons--chevron-left-line" aria-hidden="true"></span></button>
       <button class="select" type="button" data-key="select" aria-label="Select" disabled>OK</button>
-      <button class="right" type="button" data-key="right" aria-label="Right" disabled><i aria-hidden="true"></i></button>
-      <button class="down" type="button" data-key="down" aria-label="Down" disabled><i aria-hidden="true"></i></button>
+      <button class="right" type="button" data-key="right" aria-label="Right" disabled><span class="icon--majesticons icon--majesticons--chevron-right-line" aria-hidden="true"></span></button>
+      <button class="down" type="button" data-key="down" aria-label="Down" disabled><span class="icon--majesticons icon--majesticons--chevron-down-line" aria-hidden="true"></span></button>
     </div>
     <div class="actions">
-      <button type="button" data-key="back" aria-label="Back" disabled><span class="back-icon" aria-hidden="true">←</span><span class="action-label" aria-hidden="true">Back</span></button>
-      <button type="button" data-key="home" aria-label="Home" disabled><span class="house" aria-hidden="true"></span><span class="action-label" aria-hidden="true">Home</span></button>
+      <button type="button" data-key="back" aria-label="Back" disabled><span class="icon--majesticons icon--majesticons--arrow-left-line" aria-hidden="true"></span><span class="action-label" aria-hidden="true">Back</span></button>
+      <button type="button" data-key="home" aria-label="Home" disabled><span class="icon--majesticons icon--majesticons--home-line" aria-hidden="true"></span><span class="action-label" aria-hidden="true">Home</span></button>
     </div>
     <div class="volume" role="group" aria-label="Volume">
-      <button type="button" data-key="volume_down" aria-label="Volume down" disabled>−</button>
+      <button type="button" data-key="volume_down" aria-label="Volume down" disabled><span class="icon--majesticons icon--majesticons--minus-line" aria-hidden="true"></span></button>
       <span class="volume-label" aria-hidden="true">Volume</span>
-      <button type="button" data-key="volume_up" aria-label="Volume up" disabled>+</button>
+      <button type="button" data-key="volume_up" aria-label="Volume up" disabled><span class="icon--majesticons icon--majesticons--plus-line" aria-hidden="true"></span></button>
     </div>
     <footer>
       <p class="feedback" id="feedback" role="status" hidden></p>
@@ -50,10 +51,7 @@
           <div class="discovery-heading">
             <h3 id="discovery-title">Nearby Chromecasts</h3>
             <button type="button" class="text-button" id="scan">
-              <svg class="resync-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
-                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                <path d="M21 3v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
+              <span class="icon--majesticons icon--majesticons--reload-line" aria-hidden="true"></span>
               <span>Scan again</span>
             </button>
           </div>
@@ -91,13 +89,14 @@
     <h2 id="devices-title">Chromecasts</h2>
     <ul class="device-list" id="devices-list"></ul>
     <p class="hint" id="devices-empty" hidden>No saved Chromecasts.</p>
-    <div class="dialog-actions">
-      <button class="primary" id="pair" type="button" aria-haspopup="dialog">Add Chromecast</button>
+    <div class="dialog-actions devices-actions">
+      <button class="primary" id="pair" type="button" aria-haspopup="dialog"><span class="icon--majesticons icon--majesticons--chromecast-line" aria-hidden="true"></span><span id="pair-label">Add Chromecast</span></button>
       <button id="close-devices" type="button">Close</button>
     </div>
   </dialog>
   <template id="device-row">
     <li class="device-row">
+      <span class="device-icon icon--majesticons icon--majesticons--monitor-line" aria-hidden="true"></span>
       <div class="row-address">
         <span class="device-alias" hidden></span>
         <span class="device-ip"></span>
@@ -105,8 +104,8 @@
       </div>
       <div class="row-actions">
         <button type="button" data-action="use">Use</button>
-        <button type="button" data-action="edit">Edit alias</button>
-        <button class="forget" type="button" data-action="forget">Forget</button>
+        <button type="button" data-action="edit" aria-label="Edit alias"><span class="icon--majesticons icon--majesticons--edit-pen-2-line" aria-hidden="true"></span></button>
+        <button class="forget" type="button" data-action="forget" aria-label="Forget"><span class="icon--majesticons icon--majesticons--trash-line" aria-hidden="true"></span></button>
       </div>
     </li>
   </template>

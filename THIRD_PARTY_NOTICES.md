@@ -16,3 +16,9 @@ under its [MIT license](licenses/hashicorp-mdns.txt) and
 [network](https://go.googlesource.com/net/) and
 [system](https://go.googlesource.com/sys/) packages use the
 [Go BSD license](licenses/go-x.txt).
+
+The web interface icons come from [Majesticons](https://github.com/halfmage/majesticons/tree/2.1.3)
+under its [MIT license](licenses/majesticons.txt), generated through
+[Iconify](https://iconify.design/). The power icon comes from
+[Lucide](https://github.com/lucide-icons/lucide) under its
+[ISC license](licenses/lucide.txt), also through Iconify.

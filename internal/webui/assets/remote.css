@@ -78,21 +78,20 @@ h1 { margin: 2px 0 5px; font-size: clamp(1.15rem, 5vw, 1.4rem); letter-spacing: 
   padding: 8px;
 }
 .dpad button { min-width: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; }
-.dpad .up { grid-area: 1 / 2; --angle: -45deg; }
-.dpad .left { grid-area: 2 / 1; --angle: -135deg; }
-.dpad .right { grid-area: 2 / 3; --angle: 45deg; }
-.dpad .down { grid-area: 3 / 2; --angle: 135deg; }
-.dpad i { width: 16px; height: 16px; border: solid currentColor; border-width: 3px 3px 0 0; transform: rotate(var(--angle)); }
+.dpad .up { grid-area: 1 / 2; }
+.dpad .left { grid-area: 2 / 1; }
+.dpad .right { grid-area: 2 / 3; }
+.dpad .down { grid-area: 3 / 2; }
+.dpad .icon--majesticons { font-size: 26px; }
 .dpad .select { grid-area: 2 / 2; background: #262628; border: 1px solid #5b5960; font-size: 1.2rem; font-weight: 650; }
 .actions, .volume { display: grid; gap: 10px; margin-top: clamp(10px, 2svh, 16px); }
 .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .actions button { min-height: 58px; display: flex; align-items: center; justify-content: center; gap: 9px; border-radius: 16px; }
-.actions .back-icon { font-size: 1.35rem; line-height: 1; }
+.actions .icon--majesticons { font-size: 18px; }
 .action-label { font-size: .9rem; }
-.house { width: 14px; height: 12px; border: 2px solid currentColor; border-top: 0; margin-top: 5px; position: relative; border-radius: 0 0 3px 3px; }
-.house::before { content: ''; position: absolute; width: 11px; height: 11px; border: solid currentColor; border-width: 2px 0 0 2px; transform: rotate(45deg); inset: -6px auto auto -1px; }
 .volume { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; background: var(--key); border-radius: 16px; }
-.volume button { min-height: 60px; font-size: 1.7rem; border-radius: 16px; }
+.volume button { min-height: 60px; border-radius: 16px; }
+.volume .icon--majesticons { font-size: 22px; }
 .volume-label, .hint { color: var(--muted); font-size: .875rem; }
 footer { text-align: center; }
 footer:has(:not([hidden])) { margin-top: 8px; }
@@ -108,6 +107,12 @@ footer:has(:not([hidden])) { margin-top: 8px; }
   padding: 5px 9px;
   border-radius: var(--key-shape);
   font-size: .875rem;
+}
+#pair { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 6px; }
+#pair .icon--majesticons { font-size: 16px; }
+.devices-actions { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+@media (max-width: 380px) {
+  #pair { font-size: .8125rem; }
 }
 .device-ip { font: .875rem ui-monospace, monospace; }
 dialog {
@@ -155,10 +160,17 @@ dialog .feedback { margin: 12px 0 0; }
   background: var(--key);
 }
 .row-address { display: grid; gap: 4px; padding-block: 4px; }
+.device-icon { flex: 0 0 auto; font-size: 20px; color: var(--muted); }
 .device-current { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); }
 .device-current::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .row-actions { display: flex; margin-left: auto; gap: 4px; }
 .row-actions button { min-width: 44px; min-height: 44px; background: var(--raised); }
+.row-actions [data-action="edit"], .row-actions [data-action="forget"] { display: inline-grid; place-items: center; background: transparent; }
+@media (hover: hover) {
+  .row-actions [data-action="edit"]:not(:disabled):hover, .row-actions [data-action="forget"]:not(:disabled):hover { background-color: transparent; }
+}
+.row-actions [data-action="edit"]:not(:disabled):active, .row-actions [data-action="forget"]:not(:disabled):active { background-color: transparent; }
+.row-actions .icon--majesticons { font-size: 18px; }
 .forget, .forget-confirm { color: #e9a1a1; }
 
 .device-heading { max-width: 100%; }
@@ -205,7 +217,7 @@ dialog .feedback { margin: 12px 0 0; }
 .discovery .device-list { max-height: 15rem; overflow-y: auto; }
 
 #scan { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
-#scan svg { flex: 0 0 16px; }
+#scan .icon--majesticons { flex: 0 0 16px; font-size: 16px; }
 
 .manual-entry { margin-top: 12px; }
 .manual-entry summary {
