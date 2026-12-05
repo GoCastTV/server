@@ -4,7 +4,7 @@
  * Lucide "power", ISC: https://icon-sets.iconify.design/lucide/
  *
  * Regenerate with:
- *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line,edit-pen-2-line,trash-line&format=expanded"
+ *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line,edit-pen-2-line,trash-line,monitor-line&format=expanded"
  *   curl -fsSL "https://api.iconify.design/lucide.css?icons=power&format=expanded"
  *
  * Licenses: licenses/majesticons.txt and licenses/lucide.txt.
@@ -65,6 +65,10 @@
 
 .icon--majesticons--trash-line {
   --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cg fill='black'%3E%3Cpath d='M4 7a1 1 0 0 1 1-1h14a1 1 0 1 1 0 2v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a1 1 0 0 1-1-1zm3 1v10a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V8H7z'/%3E%3Cpath d='M11 5a1 1 0 0 0-1 1v1a1 1 0 0 1-2 0V6a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3v1a1 1 0 1 1-2 0V6a1 1 0 0 0-1-1h-2zm-1 5a1 1 0 0 1 1 1v5a1 1 0 1 1-2 0v-5a1 1 0 0 1 1-1zm4 0a1 1 0 0 1 1 1v5a1 1 0 1 1-2 0v-5a1 1 0 0 1 1-1z'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.icon--majesticons--monitor-line {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M12 16h7a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2zm0 0v4m0 0h4m-4 0H8'/%3E%3C/svg%3E");
 }
 
 .icon--lucide {

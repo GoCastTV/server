@@ -154,6 +154,7 @@ dialog .feedback { margin: 12px 0 0; }
   background: var(--key);
 }
 .row-address { display: grid; gap: 4px; padding-block: 4px; }
+.device-icon { flex: 0 0 auto; font-size: 20px; color: var(--muted); }
 .device-current { display: flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); }
 .device-current::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .row-actions { display: flex; margin-left: auto; gap: 4px; }
