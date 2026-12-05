@@ -218,7 +218,9 @@ Select the heading above the remote to manage saved devices. In that dialog,
 use **Add Chromecast** to pair, **Use** to switch devices, **Edit alias** to
 rename a device, or **Forget** to remove it from gocast-tv. An optional alias
 replaces “Chromecast” in the web remote heading when that device is selected. The
-status indicator reflects the selected device's control channel.
+status indicator reflects the selected device's control channel. The keyboard
+button in the header opens **Send text**, which types into the text field
+focused on the TV.
 
 You can also use the API from another terminal. Replace the example address with
 your Chromecast's IP address.
@@ -231,6 +233,8 @@ curl -i "$BASE/api/pairing/confirm" -H 'Content-Type: application/json' \
   -d '{"id":"<session ID>","code":"<code shown on the TV>"}'
 curl -i "$BASE/api/key" -H 'Content-Type: application/json' \
   -d '{"ip":"192.168.1.38","key":"home"}'
+curl -i "$BASE/api/text" -H 'Content-Type: application/json' \
+  -d '{"ip":"192.168.1.38","text":"The Lord of the Rings"}'
 ```
 
 Starting a pairing session returns `201` with an ID that expires after 120
@@ -243,6 +247,18 @@ Check the device to verify the result. Power and volume behavior depends on the
 Chromecast's state, HDMI-CEC, and the audio setup. To test the Chromecast's own
 volume, select Chromecast under **Set up remote buttons → Volume control**.
 [Google support](https://support.google.com/chromecast/answer/10094150)
+
+`POST /api/text` inserts `text` at the cursor of the focused text field on the
+TV. It does not replace existing text or press Enter, so focus a text field on
+the TV first. A `204` confirms that the batch edit was written to the socket,
+not that the TV inserted it. There is no automatic retry, and a timeout may
+still have delivered the text. The text must contain a non-space character, fit
+on a single line, and contain no control characters (U+0000 to U+001F, U+007F
+to U+009F) or U+2028/U+2029, and it must be valid UTF-8. The JSON body is
+limited to 4 KiB, and gocast-tv does not store or log the text. Unpaired JSON
+surrogate escapes are replaced with U+FFFD. IME support is negotiated with the
+device: without it, text input returns `409` with `ime_not_supported` while key
+presses keep working. How a focused app handles the inserted text varies.
 
 List saved devices with `GET /api/devices`. Each entry includes its `ip`,
 `alias`, `paired_at`, and control `state`. Include an optional `alias` in
