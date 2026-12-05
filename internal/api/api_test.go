@@ -15,7 +15,11 @@ import (
 	"github.com/lucasmenendez/gocast-tv/internal/remote"
 )
 
-type stubRemote struct{}
+type stubRemote struct {
+	sendTextCalls *int
+	sendTextErr   error
+	sentText      *string
+}
 
 func (stubRemote) StartPairing(context.Context, netip.Addr, *string) (remote.PairingInfo, error) {
 	return remote.PairingInfo{ID: "test", ExpiresAt: time.Now().Add(120 * time.Second)}, nil
@@ -28,6 +32,15 @@ func (stubRemote) ConfirmPairing(_ context.Context, _, code string) error {
 }
 func (stubRemote) SendKey(context.Context, netip.Addr, remote.Key) error {
 	return remote.ErrPairingRequired
+}
+func (s stubRemote) SendText(_ context.Context, _ netip.Addr, text string) error {
+	if s.sendTextCalls != nil {
+		*s.sendTextCalls = *s.sendTextCalls + 1
+	}
+	if s.sentText != nil {
+		*s.sentText = text
+	}
+	return s.sendTextErr
 }
 
 func (stubRemote) Connect(context.Context, netip.Addr) error { return nil }
@@ -69,6 +82,10 @@ func TestRequests(t *testing.T) {
 		{"connect device", "POST", "/api/connect", "application/json", `{"ip":"192.168.1.38"}`, 204},
 
 		{"unpaired", "POST", "/api/key", "application/json", `{"ip":"192.168.1.38","key":"home"}`, 409},
+		{"text valid", "POST", "/api/text", "application/json", `{"ip":"192.168.1.38","text":"hello"}`, 204},
+		{"text content type", "POST", "/api/text", "text/plain", "{}", 415},
+		{"text too large", "POST", "/api/text", "application/json", strings.Repeat(" ", 4097), 413},
+		{"text method", "GET", "/api/text", "", "", 405},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
@@ -79,6 +96,90 @@ func TestRequests(t *testing.T) {
 				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
 			}
 		})
+	}
+}
+
+func TestTextEndpoint(t *testing.T) {
+	calls := 0
+	var sent string
+	handler := New(stubRemote{sendTextCalls: &calls, sentText: &sent})
+	for _, tc := range []struct {
+		name, body string
+		status     int
+		calls      int
+	}{
+		{"valid", `{"ip":"192.168.1.38","text":"héllo 👋 世界"}`, 204, 1},
+		{"missing text", `{"ip":"192.168.1.38"}`, 400, 0},
+		{"null text", `{"ip":"192.168.1.38","text":null}`, 400, 0},
+		{"missing ip", `{"text":"hello"}`, 400, 0},
+		{"null ip", `{"ip":null,"text":"hello"}`, 400, 0},
+		{"invalid ip", `{"ip":"8.8.8.8","text":"hello"}`, 400, 0},
+		{"unknown field", `{"ip":"192.168.1.38","text":"hello","extra":1}`, 400, 0},
+		{"trailing json", `{"ip":"192.168.1.38","text":"hello"}{}`, 400, 0},
+		{"invalid utf8", "{\"ip\":\"192.168.1.38\",\"text\":\"\xff\"}", 400, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls, sent = 0, ""
+			req := httptest.NewRequest(http.MethodPost, "/api/text", strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
+			}
+			if calls != tc.calls {
+				t.Fatalf("SendText calls=%d, want=%d", calls, tc.calls)
+			}
+			if tc.name == "valid" && sent != "héllo 👋 世界" {
+				t.Fatalf("SendText text=%q, want preserved text", sent)
+			}
+			if tc.name == "invalid utf8" && !strings.Contains(res.Body.String(), "invalid_text") {
+				t.Fatalf("body %q does not contain invalid_text", res.Body)
+			}
+		})
+	}
+}
+
+func TestTextErrorMapping(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"invalid text", remote.ErrInvalidText, 400, "invalid_text"},
+		{"ime not supported", remote.ErrIMENotSupported, 409, "ime_not_supported"},
+		{"busy", remote.ErrBusy, 409, "busy"},
+		{"pairing required", remote.ErrPairingRequired, 409, "pairing_required"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			handler := New(stubRemote{sendTextCalls: &calls, sendTextErr: tc.err})
+			req := httptest.NewRequest(http.MethodPost, "/api/text", strings.NewReader(`{"ip":"192.168.1.38","text":"hello"}`))
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			if res.Code != tc.status {
+				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
+			}
+			if calls != 1 {
+				t.Fatalf("SendText calls=%d, want=1", calls)
+			}
+			if !strings.Contains(res.Body.String(), tc.code) {
+				t.Fatalf("body %q does not contain %q", res.Body, tc.code)
+			}
+		})
+	}
+}
+
+func TestTextMethodNotAllowed(t *testing.T) {
+	response := httptest.NewRecorder()
+	New(stubRemote{}).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/text", nil))
+	if response.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status=%d, want=405", response.Code)
+	}
+	if allow := response.Header().Get("Allow"); allow != http.MethodPost {
+		t.Fatalf("Allow=%q, want POST", allow)
 	}
 }
 
