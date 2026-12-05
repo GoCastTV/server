@@ -103,7 +103,7 @@ function render() {
   buttons.forEach((button) => { button.disabled = !controllable || operation; });
   byId('connect').hidden = state !== 'disconnected';
   byId('connect').disabled = operation;
-  byId('pair').textContent = session ? 'Enter code' : 'Add Chromecast';
+  byId('pair-label').textContent = session ? 'Enter code' : 'Add Chromecast';
   byId('pair').disabled = operation || serverState !== 'online';
   byId('submit').disabled = operation || (!session && !validIP(ip.value.trim()));
   byId('save-alias').disabled = operation;

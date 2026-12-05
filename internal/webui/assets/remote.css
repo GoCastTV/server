@@ -108,6 +108,12 @@ footer:has(:not([hidden])) { margin-top: 8px; }
   border-radius: var(--key-shape);
   font-size: .875rem;
 }
+#pair { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 6px; }
+#pair .icon--majesticons { font-size: 16px; }
+.devices-actions { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); }
+@media (max-width: 380px) {
+  #pair { font-size: .8125rem; }
+}
 .device-ip { font: .875rem ui-monospace, monospace; }
 dialog {
   width: min(calc(100% - 24px), 390px);
