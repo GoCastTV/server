@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestAssetsAreNotCached(t *testing.T) {
+	handler := New(http.NotFoundHandler())
+	for _, path := range []string{"/", "/remote.css", "/remote.js", "/icons.css"} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		if got := response.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s Cache-Control = %q, want no-store", path, got)
+		}
+	}
+}
+
 func TestWebRoutes(t *testing.T) {
 	fallback := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusAccepted)
