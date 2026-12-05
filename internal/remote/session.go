@@ -21,6 +21,7 @@ type Key string
 var keyCodes = map[Key]p.RemoteKeyCode{
 	"up": 19, "down": 20, "left": 21, "right": 22, "select": 23,
 	"back": 4, "home": 3, "power": 26, "volume_up": 24, "volume_down": 25,
+	"enter": 66,
 }
 
 const (
