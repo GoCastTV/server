@@ -19,6 +19,33 @@ import (
 
 type Config struct {
 	Pairing, Connect, Handshake, Protocol, Write, Idle time.Duration
+	QueueCapacity                                      int           // 0 means the default of 64.
+	ActionTTL                                          time.Duration // 0 means the default of 3s.
+}
+
+const (
+	defaultQueueCapacity = 64
+	minQueueCapacity     = 1
+	maxQueueCapacity     = 1024
+	defaultActionTTL     = 3 * time.Second
+	minActionTTL         = 100 * time.Millisecond
+	maxActionTTL         = 30 * time.Second
+)
+
+// normalizeConfig applies the queue defaults and rejects explicit values
+// outside the supported ranges. A zero value always selects the default.
+func normalizeConfig(cfg Config) (Config, error) {
+	if cfg.QueueCapacity == 0 {
+		cfg.QueueCapacity = defaultQueueCapacity
+	} else if cfg.QueueCapacity < minQueueCapacity || cfg.QueueCapacity > maxQueueCapacity {
+		return Config{}, fmt.Errorf("queue capacity %d must be between %d and %d", cfg.QueueCapacity, minQueueCapacity, maxQueueCapacity)
+	}
+	if cfg.ActionTTL == 0 {
+		cfg.ActionTTL = defaultActionTTL
+	} else if cfg.ActionTTL < minActionTTL || cfg.ActionTTL > maxActionTTL {
+		return Config{}, fmt.Errorf("action TTL %s must be between %s and %s", cfg.ActionTTL, minActionTTL, maxActionTTL)
+	}
+	return cfg, nil
 }
 
 type Client struct {
@@ -45,6 +72,10 @@ type connection struct {
 }
 
 func New(dir string, cfg Config) (*Client, error) {
+	cfg, err := normalizeConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	id, err := identity.Load(dir)
 	if err != nil {
 		return nil, err

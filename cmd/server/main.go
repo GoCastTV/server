@@ -55,6 +55,20 @@ func run() error {
 		}
 		*setting.target = value
 	}
+	if raw, ok := os.LookupEnv("ACTION_QUEUE_CAPACITY"); ok {
+		capacity, err := strconv.Atoi(raw)
+		if err != nil || capacity < 1 || capacity > 1024 {
+			return errors.New("ACTION_QUEUE_CAPACITY must be an integer in 1..1024")
+		}
+		cfg.QueueCapacity = capacity
+	}
+	if raw, ok := os.LookupEnv("ACTION_TTL"); ok {
+		ttl, err := time.ParseDuration(raw)
+		if err != nil || ttl < 100*time.Millisecond || ttl > 30*time.Second {
+			return errors.New("ACTION_TTL must be a duration in 100ms..30s")
+		}
+		cfg.ActionTTL = ttl
+	}
 	addr := cmp.Or(os.Getenv("HTTP_ADDR"), "127.0.0.1:8080")
 	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
