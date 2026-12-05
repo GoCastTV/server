@@ -91,6 +91,7 @@ func (c *Client) DeleteDevice(ctx context.Context, ip netip.Addr) error {
 	c.mu.Lock()
 	c.devices = devices
 	delete(c.rejected, ip)
+	delete(c.generations, ip)
 	c.mu.Unlock()
 	return nil
 }

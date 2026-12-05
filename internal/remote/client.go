@@ -57,12 +57,16 @@ type Client struct {
 	expired                  string
 	controls                 map[netip.Addr]*controlSession
 	rejected                 map[netip.Addr]bool
+	actions                  chan action
+	generations              map[netip.Addr]uint64
+	nextGeneration           uint64
+	closed                   bool
 	ctx                      context.Context
 	cancel                   context.CancelFunc
 	gate                     chan struct{}
 	mu                       sync.Mutex
 	workers                  sync.WaitGroup
-	queueWG                  sync.WaitGroup // queue worker lifetime; Task 3 adds Add/Done.
+	queueWG                  sync.WaitGroup // queue worker lifetime
 	closeOnce                sync.Once
 	pairingPort, controlPort uint16
 	testDialIP               netip.Addr
@@ -90,7 +94,14 @@ func New(dir string, cfg Config) (*Client, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	gate := make(chan struct{}, 1)
 	gate <- struct{}{}
-	return &Client{cfg: cfg, identity: id, dir: dir, clientPin: pin, devices: d, controls: make(map[netip.Addr]*controlSession), rejected: make(map[netip.Addr]bool), ctx: ctx, cancel: cancel, gate: gate, pairingPort: 6467, controlPort: 6466}, nil
+	c := &Client{cfg: cfg, identity: id, dir: dir, clientPin: pin, devices: d, controls: make(map[netip.Addr]*controlSession), rejected: make(map[netip.Addr]bool), generations: make(map[netip.Addr]uint64, len(d)), ctx: ctx, cancel: cancel, gate: gate, pairingPort: 6467, controlPort: 6466}
+	for ip := range d {
+		c.generations[ip] = c.newGenerationLocked()
+	}
+	c.actions = make(chan action, cfg.QueueCapacity)
+	c.queueWG.Add(1)
+	go c.processActions()
+	return c, nil
 }
 
 // begin acquires the operation gate for an administrative operation without
@@ -185,6 +196,9 @@ func (c *Client) dial(ctx context.Context, ip netip.Addr, port uint16, pin strin
 // exactly once so later calls observe ErrUnavailable instead of a held gate.
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
+		c.mu.Lock()
+		c.closed = true
+		c.mu.Unlock()
 		c.cancel()
 		c.queueWG.Wait()
 		<-c.gate
