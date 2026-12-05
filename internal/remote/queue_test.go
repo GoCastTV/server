@@ -425,11 +425,14 @@ func TestEnqueueQueueFull(t *testing.T) {
 	c, tv := queueClient(t, cfg, queueIP1, queueIP2)
 	defer c.Close()
 	release := make(chan struct{})
+	started := make(chan struct{})
+	var once sync.Once
 	seen := make(chan controlFrame, 4)
 	port, h := hub(t, tv, func(id int, conn *tls.Conn, r *bufio.Reader) error {
 		if id == 0 {
-			// Block the worker in a handshake so the first action leaves the
-			// channel and the queue can fill.
+			// Signal that the worker dequeued the first action and started it,
+			// then block in the handshake so the action stays off the channel.
+			once.Do(func() { close(started) })
 			<-release
 			return nil
 		}
@@ -439,6 +442,11 @@ func TestEnqueueQueueFull(t *testing.T) {
 	c.controlPort = port
 	if err := c.EnqueueKey(t.Context(), queueIP1, "up"); err != nil {
 		t.Fatalf("first enqueue = %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("worker did not start the first action")
 	}
 	if err := c.EnqueueKey(t.Context(), queueIP2, "down"); err != nil {
 		t.Fatalf("second enqueue = %v", err)
