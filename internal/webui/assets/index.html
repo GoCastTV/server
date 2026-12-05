@@ -12,6 +12,10 @@
 <body>
   <main class="remote" aria-label="Chromecast remote">
     <header>
+      <button class="keyboard" id="keyboard" type="button" aria-label="Send text"
+              aria-haspopup="dialog" aria-controls="text-dialog" disabled>
+        <span class="icon--majesticons icon--majesticons--keyboard-line" aria-hidden="true"></span>
+      </button>
       <h1 id="title">
         <button class="device-heading" id="device" type="button" aria-haspopup="dialog" aria-controls="devices-dialog" aria-label="Manage Chromecasts" aria-describedby="status selected-ip">
           <span class="device-title" id="device-title">Chromecast</span>
@@ -132,6 +136,27 @@
         <button id="cancel-forget" type="button">Cancel</button>
         <button class="primary forget-confirm" id="confirm-forget" type="submit">Forget Chromecast</button>
       </div>
+    </form>
+  </dialog>
+  <dialog id="text-dialog" aria-labelledby="text-title">
+    <form id="text-form" novalidate>
+      <div class="text-header">
+        <h2 id="text-title">Send text</h2>
+        <button id="close-text" class="icon-button" type="button" aria-label="Close">
+          <span class="icon--majesticons icon--majesticons--close-line" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div class="text-entry">
+        <input id="remote-text" type="text" placeholder="Enter text…"
+               aria-label="Text to send" aria-describedby="text-hint"
+               autocomplete="off" spellcheck="false">
+        <button id="send-text" class="primary send" type="submit" aria-label="Send" disabled>
+          <span class="icon--majesticons icon--majesticons--send-line" aria-hidden="true"></span>
+          <span class="spinner" aria-hidden="true"></span>
+        </button>
+      </div>
+      <p id="text-hint" class="hint">Select a text field on your TV before sending.</p>
+      <p id="text-feedback" class="feedback error" role="status" hidden></p>
     </form>
   </dialog>
 </body>

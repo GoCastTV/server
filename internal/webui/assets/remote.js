@@ -4,6 +4,13 @@ const dialog = byId('pairing');
 const devicesDialog = byId('devices-dialog');
 const aliasDialog = byId('alias-dialog');
 const forgetDialog = byId('forget-dialog');
+const textDialog = byId('text-dialog');
+const textForm = byId('text-form');
+const textInput = byId('remote-text');
+const textFeedback = byId('text-feedback');
+const sendText = byId('send-text');
+const closeText = byId('close-text');
+const keyboard = byId('keyboard');
 const ip = byId('ip');
 const manualEntry = byId('manual-entry');
 const code = byId('code');
@@ -12,6 +19,9 @@ let selected = '';
 let serverState = 'loading';
 let forgetTarget = '';
 let aliasTarget = '';
+let textTarget = '';
+let textPending = false;
+let textComposing = false;
 let operation = false;
 let session = null;
 let revision = 0;
@@ -32,6 +42,8 @@ const errors = {
   device_not_found: 'This Chromecast is no longer saved.',
   invalid_alias: 'Use an alias of up to 48 characters.',
   invalid_ip: 'Enter the Chromecast’s local IPv4 address.',
+  invalid_text: 'Text must be non-empty, single-line and contain no control characters.',
+  ime_not_supported: 'This Chromecast does not support text input.',
   pairing_in_progress: 'Pairing is already in progress.',
   pairing_required: 'Pair the Chromecast to use the remote.',
   pairing_session_expired: 'The code expired. Request a new one.',
@@ -89,6 +101,12 @@ function validIP(value) {
   return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
 }
 
+// Mirrors the server's Cc plus U+2028/U+2029 rejection; Cf characters such as
+// ZWJ and BOM are allowed on both sides.
+function validText(value) {
+  return value.trim() !== '' && !/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/u.test(value);
+}
+
 function render() {
   const device = currentDevice();
   const state = serverState === 'online' ? device?.state || 'unpaired' : serverState;
@@ -108,6 +126,17 @@ function render() {
   byId('submit').disabled = operation || (!session && !validIP(ip.value.trim()));
   byId('save-alias').disabled = operation;
   byId('confirm-forget').disabled = operation;
+  keyboard.disabled = !controllable || operation || textPending;
+  renderText();
+}
+
+function renderText() {
+  sendText.disabled = textPending || !validText(textInput.value);
+  textInput.disabled = textPending;
+  closeText.disabled = textPending;
+  if (textPending) textForm.setAttribute('aria-busy', 'true');
+  else textForm.removeAttribute('aria-busy');
+  sendText.dataset.busy = textPending ? 'true' : 'false';
 }
 
 function renderDeviceList() {
@@ -382,6 +411,105 @@ byId('forget-form').addEventListener('submit', (event) => {
     forgetDialog.close();
     byId('close-devices').focus();
   }, byId('forget-feedback'));
+});
+
+keyboard.addEventListener('click', () => {
+  if (textPending) return;
+  textTarget = selected;
+  textInput.value = '';
+  message(textFeedback);
+  textDialog.showModal();
+  textInput.focus();
+  renderText();
+});
+
+textInput.addEventListener('input', renderText);
+textInput.addEventListener('compositionstart', () => { textComposing = true; });
+textInput.addEventListener('compositionend', () => { textComposing = false; });
+
+closeText.addEventListener('click', () => {
+  if (!textPending) textDialog.close();
+});
+
+textDialog.addEventListener('cancel', (event) => {
+  if (textPending) event.preventDefault();
+});
+
+textDialog.addEventListener('keydown', (event) => {
+  if (textPending && event.key === 'Escape') event.preventDefault();
+});
+
+// Chromium 157 reports the dialog cancel event as non-cancelable; guard at the
+// document level too so Escape cannot close the dialog while a send is pending,
+// even when focus has moved off the disabled input.
+document.addEventListener('keydown', (event) => {
+  if (textDialog.open && textPending && event.key === 'Escape') event.preventDefault();
+});
+
+textDialog.addEventListener('click', (event) => {
+  if (textPending || !isBackdrop(event)) return;
+  textDialog.close();
+  keyboard.focus();
+});
+
+function isBackdrop(event) {
+  if (event.target !== textDialog) return false;
+  const rect = textDialog.getBoundingClientRect();
+  return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
+}
+
+// Keep a backdrop press from moving focus to the page body; the dialog close
+// then returns focus to the keyboard button.
+textDialog.addEventListener('mousedown', (event) => {
+  if (isBackdrop(event)) event.preventDefault();
+});
+
+textDialog.addEventListener('close', () => {
+  textPending = false;
+  textComposing = false;
+  textInput.value = '';
+  message(textFeedback);
+  renderText();
+  render();
+  keyboard.focus();
+});
+
+async function sendTextRequest(text) {
+  let failed = false;
+  try {
+    await request('text', { ip: textTarget, text });
+    textInput.value = '';
+    message(byId('feedback'), 'Text sent');
+    textDialog.close();
+  } catch (error) {
+    failed = true;
+    const suffix = error.code === 'device_timeout' ? ' It may still have arrived.' : '';
+    message(textFeedback, error.message + suffix);
+  } finally {
+    textPending = false;
+    renderText();
+    render();
+    if (failed) textInput.focus();
+  }
+}
+
+textForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (textPending || textComposing) return;
+  const text = textInput.value;
+  if (!validText(text)) {
+    renderText();
+    return;
+  }
+  if (new TextEncoder().encode(JSON.stringify({ ip: textTarget, text })).length > 4096) {
+    message(textFeedback, 'Text is too long. Shorten it and try again.');
+    return;
+  }
+  textPending = true;
+  message(textFeedback);
+  renderText();
+  render();
+  void sendTextRequest(text);
 });
 
 await refresh();
