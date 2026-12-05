@@ -172,6 +172,7 @@ dialog .feedback { margin: 12px 0 0; }
   padding: 0;
   display: grid;
   place-items: center;
+  border-radius: var(--key-shape);
 }
 #send-text > * { grid-area: 1 / 1; }
 #send-text .icon--majesticons { font-size: 20px; }
