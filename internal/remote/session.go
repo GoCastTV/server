@@ -52,16 +52,11 @@ type controlSession struct {
 	err                            error // published by closing done
 }
 
-func (c *Client) SendKey(ctx context.Context, ip netip.Addr, key Key) error {
-	code, ok := keyCodes[key]
-	if !ok {
-		return ErrInvalidKey
-	}
-	ctx, end, err := c.begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer end()
+// sendKeyLocked sends a key while the caller holds the operation gate. It does
+// not reacquire the gate; production callers go through EnqueueKey and the
+// queue worker.
+func (c *Client) sendKeyLocked(ctx context.Context, ip netip.Addr, key Key) error {
+	code := keyCodes[key]
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
 		return err

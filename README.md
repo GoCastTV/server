@@ -235,6 +235,8 @@ curl -i "$BASE/api/pairing" -H 'Content-Type: application/json' \
   -d '{"ip":"192.168.1.38"}'
 curl -i "$BASE/api/pairing/confirm" -H 'Content-Type: application/json' \
   -d '{"id":"<session ID>","code":"<code shown on the TV>"}'
+curl -i "$BASE/api/connect" -H 'Content-Type: application/json' \
+  -d '{"ip":"192.168.1.38"}'
 curl -i "$BASE/api/key" -H 'Content-Type: application/json' \
   -d '{"ip":"192.168.1.38","key":"home"}'
 curl -i "$BASE/api/text" -H 'Content-Type: application/json' \
@@ -243,28 +245,39 @@ curl -i "$BASE/api/text/192.168.1.38"
 ```
 
 Starting a pairing session returns `201` with an ID that expires after 120
-seconds by default. Confirming it returns `204`. The available commands are
-`up`, `down`, `left`, `right`, `select`, `back`, `home`, `power`,
+seconds by default. Confirming it returns `204`. `POST /api/key` and
+`POST /api/text` return `202` once the action is admitted. The available
+commands are `up`, `down`, `left`, `right`, `select`, `back`, `home`, `power`,
 `volume_up`, `volume_down`, and `enter`.
 
-For key presses, `204` confirms that the message was written to the socket.
-Check the device to verify the result. Power and volume behavior depends on the
-Chromecast's state, HDMI-CEC, and the audio setup. To test the Chromecast's own
-volume, select Chromecast under **Set up remote buttons → Volume control**.
+`POST /api/key` admits a key press and returns `202` with no body. `202` means
+the press was queued, not that it ran or reached the TV: the action may execute
+a moment later, or be dropped if it cannot run promptly. Check the device to
+verify the result. A full queue returns `429` with `queue_full`; the press was
+not accepted, so wait for pending actions and retry. `POST /api/connect` opens
+the control channel without pressing a key and returns `204` when it is ready,
+so call it first to prewarm a cold device. Treat `202` and `204` as success:
+other endpoints still return `204`, and clients should accept both.
+Power and volume behavior depends on the Chromecast's state, HDMI-CEC, and the
+audio setup. To test the Chromecast's own volume, select Chromecast under
+**Set up remote buttons → Volume control**.
 [Google support](https://support.google.com/chromecast/answer/10094150)
 
 `POST /api/text` appends `text` at the cursor of the focused text field on the
-TV. This is the default when `replace` is absent or `false`, and it does not
-replace existing text; the raw endpoint does not press Enter, so focus a text
-field on the TV first. The web dialog sends Enter after a non-empty send; use
-`POST /api/key` with `{"ip":"192.168.1.38","key":"enter"}` when calling the raw
-API and you want to submit the field.
+TV and returns `202` when the edit is admitted; that is a queue acknowledgement,
+not confirmation that the TV applied it. This is the default when `replace` is
+absent or `false`, and it does not replace existing text; the raw endpoint does
+not press Enter, so focus a text field on the TV first. The web dialog sends
+Enter after a non-empty send; use `POST /api/key` with
+`{"ip":"192.168.1.38","key":"enter"}` when calling the raw API and you want to
+submit the field.
 
 Send `"replace": true` to replace the whole focused field instead. When the TV
 has reported the current field, GoCast TV Server replaces its full range, and an empty
 `text` clears a non-empty field. If the field is unknown or not safe to replace,
-the request appends instead. An empty `text` with no known non-empty field to
-clear returns `400` with `invalid_text`.
+the request appends instead. Clearing is checked at admission: an empty `text`
+with no known non-empty field to clear returns `400` with `invalid_text` instead
+of being queued.
 
 `GET /api/text/{ip}` returns the focused field from an existing control session
 without connecting to the TV, with `Cache-Control: no-store`:
@@ -277,8 +290,11 @@ When there is no session, or the TV has not reported a field that GoCast TV Serv
 replace safely, it returns `{"available":false,"text":"","start":0,"end":0}`.
 `start` and `end` are the selection bounds reported by the TV, and `label` is
 omitted when the TV sends none. A device that is not saved returns `404`; an
-invalid or non-private IPv4 address returns `400`. Open a session first with
-`POST /api/connect`, a key press, or a text request.
+invalid or non-private IPv4 address returns `400`. The field comes from an
+existing control session, so open one first with `POST /api/connect`, a key
+press, or a text request. `POST /api/connect` is the reliable way to prewarm:
+key and text requests return `202` as soon as they are queued and may not have
+connected yet.
 
 A field is available for replacement only when its value is valid UTF-8,
 single-line, at most 4 KiB (4096 bytes), free of control characters (U+0000 to
@@ -298,12 +314,14 @@ life of the control session, and never persists, logs or caches it or puts it
 in a URL. The TV decides what it reports: GoCast TV Server does not detect or mask
 password fields, so keep the web remote and API on a trusted network.
 
-Both forms send one IME batch edit on the control connection. A `204` confirms
-that the edit was written to the socket, not that the TV applied it. There is no
-automatic retry, and a timeout may still have delivered the text. IME support is
-negotiated with the device: without it, text input returns `409` with
-`ime_not_supported` while key presses keep working. How the focused app applies
-the edit varies, and some apps ignore or reformat it.
+Both forms queue one IME batch edit on the control connection and return `202`
+when it is admitted. Admission is not delivery: the edit may run later, or be
+dropped if it cannot run promptly, so a `202` does not confirm that the TV
+received or applied the text. There is no automatic retry, and a timeout may
+still have delivered the text. IME support is negotiated with the device:
+without it, text input returns `409` with `ime_not_supported` while key presses
+keep working. How the focused app applies the edit varies, and some apps ignore
+or reformat it.
 
 The web dialog sends Enter after a non-empty text send, so a search field
 submits. It does not send Enter when clearing a field. Enter behavior is still
@@ -394,9 +412,33 @@ authenticate Docker with an account that can read the package before pulling.
 | `PROTOCOL_TIMEOUT` | `10s` |
 | `WRITE_TIMEOUT` | `1s` |
 | `REMOTE_IDLE_TIMEOUT` | `20s` |
+| `ACTION_QUEUE_CAPACITY` | `64` |
+| `ACTION_TTL` | `3s` |
 
 `certgen -data-dir` overrides `DATA_DIR`. The command reuses valid existing
 credentials.
+
+## Action queue
+
+`POST /api/key` and `POST /api/text` share one FIFO queue per server process,
+served by a single worker. The queue holds `ACTION_QUEUE_CAPACITY` pending
+actions, 64 by default with bounds 1..1024, plus one action in flight. Every
+device uses that same queue, so a slow device or operation delays the actions
+behind it (head-of-line blocking). A full queue returns `429` with
+`queue_full`; see [the API notes](#try-it-on-macos) for the response contract.
+
+`ACTION_TTL` is an absolute deadline measured from admission, not a per-action
+execution budget: it defaults to 3s with bounds 100ms..30s. An action still
+pending or in flight when its deadline passes is dropped. Accepted actions are
+not persisted and are not retried, and pending actions are dropped on shutdown,
+so a `202` does not guarantee the action reaches the TV.
+
+Because the TTL is short, call `POST /api/connect` to prewarm a cold device
+before a burst of actions; the web remote does this automatically. There is no
+per-action status endpoint, so after a `202` check the TV to confirm the effect.
+
+The defaults above apply only when the variable is unset. An explicit zero, or
+any value outside the stated bounds, fails at startup.
 
 ## Development
 

@@ -27,6 +27,7 @@ var (
 	ErrInvalidKey        = errors.New("invalid key")
 	ErrInvalidText       = errors.New("invalid text")
 	ErrIMENotSupported   = errors.New("IME not supported")
+	ErrQueueFull         = errors.New("action queue full")
 )
 
 func classify(err error) error {

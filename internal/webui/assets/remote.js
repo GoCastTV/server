@@ -33,6 +33,14 @@ let session = null;
 let revision = 0;
 let renderedDevices = '';
 let discoveryRequest;
+let queue = [];
+let draining = false;
+let warming = new Map();
+let warmed = new Set();
+let refreshing = false;
+
+const QUEUE_LIMIT = 64;
+const QUEUE_TTL = 30000;
 
 const states = {
   loading: 'Checking…',
@@ -61,6 +69,7 @@ const errors = {
   device_timeout: 'The Chromecast took too long to respond.',
   protocol_error: 'The Chromecast returned an unexpected response.',
   storage_error: 'GoCast TV Server could not save the pairing.',
+  queue_full: 'Too many remote commands are pending. Try again in a moment.',
 };
 
 function message(element, value = '') {
@@ -85,12 +94,128 @@ async function request(path, payload, method = payload === undefined ? 'GET' : '
   } catch {
     throw new Error('Could not reach GoCast TV Server.');
   }
-  if (response.status === 204) return;
+  if (response.status === 202 || response.status === 204) return;
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw Object.assign(new Error(errors[data.error] || 'GoCast TV Server could not complete the request.'), { code: data.error });
   }
   return data;
+}
+
+function queueFullError() {
+  return Object.assign(new Error(errors.queue_full), { code: 'queue_full' });
+}
+
+function discardedError() {
+  return Object.assign(new Error('The queued command was cancelled.'), { code: 'queue_discarded' });
+}
+
+// Every action captures its target and payload when it is enqueued, so a later
+// device switch can never redirect it. The promise settles when the server
+// admits the action (202), not when the TV executes it.
+function enqueue(target, path, payload) {
+  if (!target) return Promise.reject(Object.assign(new Error('Choose a Chromecast first.'), { code: 'device_not_found' }));
+  if (queue.length >= QUEUE_LIMIT) return Promise.reject(queueFullError());
+  return new Promise((resolve, reject) => {
+    const now = Date.now();
+    queue.push({ target, path, payload, createdAt: now, expiresAt: now + QUEUE_TTL, resolve, reject });
+    void drain();
+  });
+}
+
+function enqueueKey(key, target = selected) {
+  return enqueue(target, 'key', { ip: target, key });
+}
+
+function enqueueText({ ip, text, replace }) {
+  return enqueue(ip, 'text', { ip, text, replace });
+}
+
+// Remove only the given target's waiting actions; other devices keep theirs.
+function discardPending(target) {
+  const remaining = [];
+  for (const item of queue) {
+    if (target !== undefined && item.target !== target) {
+      remaining.push(item);
+      continue;
+    }
+    item.reject(discardedError());
+  }
+  queue = remaining;
+}
+
+async function drain() {
+  if (draining) return;
+  draining = true;
+  try {
+    while (queue.length) {
+      const item = queue[0];
+      if (Date.now() >= item.expiresAt) {
+        queue.shift();
+        item.reject(discardedError());
+        continue;
+      }
+      try {
+        await ensureWarm(item.target);
+      } catch {
+        discardPending(item.target);
+        continue;
+      }
+      // The action may have been discarded while the device warmed.
+      if (queue[0] !== item) continue;
+      if (Date.now() >= item.expiresAt) {
+        queue.shift();
+        item.reject(discardedError());
+        continue;
+      }
+      queue.shift();
+      try {
+        await request(item.path, item.payload);
+        item.resolve();
+      } catch (error) {
+        item.reject(error);
+        discardPending(item.target);
+      }
+    }
+  } finally {
+    draining = false;
+  }
+}
+
+// One shared promise per target, so a key burst opens a single control
+// session instead of one per key.
+function ensureWarm(target) {
+  if (!target) return Promise.resolve();
+  if (warmed.has(target) || devices.find((device) => device.ip === target)?.state === 'connected') {
+    return Promise.resolve();
+  }
+  const pending = warming.get(target);
+  if (pending) return pending;
+  const promise = (async () => {
+    try {
+      await request('connect', { ip: target });
+      warmed.add(target);
+      devices = devices.map((device) => device.ip === target ? { ...device, state: 'connected' } : device);
+      revision++;
+      render();
+    } catch (error) {
+      warmed.delete(target);
+      discardPending(target);
+      message(byId('feedback'), error.message);
+      throw error;
+    } finally {
+      warming.delete(target);
+    }
+  })();
+  promise.catch(() => {});
+  warming.set(target, promise);
+  return promise;
+}
+
+function reportQueueError(error) {
+  if (error.code === 'queue_discarded') return;
+  message(byId('feedback'), error.code === 'queue_full' ? errors.queue_full : error.message);
+  void refresh();
 }
 
 function currentDevice() {
@@ -190,22 +315,38 @@ function renderDeviceList() {
 }
 
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
   const version = revision;
   try {
     const list = await request('devices');
     if (version === revision) {
       devices = list;
       serverState = 'online';
-      if (!currentDevice()) selected = devices[0]?.ip || '';
+      if (!currentDevice()) {
+        const previous = selected;
+        selected = devices[0]?.ip || '';
+        if (previous && previous !== selected) discardPending(previous);
+      }
+      for (const device of devices) {
+        if (device.state !== 'connected') warmed.delete(device.ip);
+      }
+      const present = new Set(devices.map((device) => device.ip));
+      for (const ip of warmed) {
+        if (!present.has(ip)) warmed.delete(ip);
+      }
     }
   } catch {
     if (version === revision) serverState = 'offline';
+  } finally {
+    refreshing = false;
   }
   render();
 }
 
 async function perform(action, feedback) {
   if (operation) return;
+  discardPending();
   operation = true;
   revision++;
   message(feedback);
@@ -357,6 +498,7 @@ byId('pair-form').addEventListener('submit', (event) => {
       }
       throw error;
     }
+    if (session.ip !== selected) discardPending(selected);
     selected = session.ip;
     session = null;
     code.value = '';
@@ -377,7 +519,7 @@ byId('connect').addEventListener('click', () => {
 
 for (const button of buttons) {
   button.addEventListener('click', () => {
-    void perform(() => request('key', { ip: selected, key: button.dataset.key }), byId('feedback'));
+    void enqueueKey(button.dataset.key).catch(reportQueueError);
   });
 }
 
@@ -389,12 +531,13 @@ byId('devices-list').addEventListener('click', (event) => {
   if (!button) return;
   const address = button.closest('[data-ip]').dataset.ip;
   if (button.dataset.action === 'use') {
+    if (address !== selected) discardPending(selected);
     selected = address;
     message(byId('feedback'));
     render();
     devicesDialog.close();
     if (currentDevice()?.state === 'disconnected') {
-      void perform(() => request('connect', { ip: address }), byId('feedback'));
+      void ensureWarm(address);
     }
     return;
   }
@@ -541,34 +684,35 @@ textDialog.addEventListener('close', () => {
 
 async function sendTextRequest(text) {
   const target = textTarget;
-  const replace = textField.available;
-  let failed = false;
-  let enterFailed = false;
+  let closed = false;
   try {
-    await request('text', { ip: target, text, replace });
-    textInput.value = '';
+    await enqueueText({ ip: target, text, replace: textField.available });
+    let enterFailed = false;
     if (text !== '') {
       try {
-        await request('key', { ip: target, key: 'enter' });
+        await enqueueKey('enter', target);
       } catch (error) {
         enterFailed = true;
         const suffix = error.code === 'device_timeout' ? ' It may still have arrived.' : '';
-        message(byId('feedback'), 'Text sent, but Enter failed. ' + error.message + suffix);
+        const detail = error.code === 'queue_discarded' ? '' : ' ' + error.message + suffix;
+        message(byId('feedback'), 'Text queued, but Enter failed.' + detail);
       }
     }
     if (!enterFailed) {
-      message(byId('feedback'), text === '' ? 'Field cleared' : 'Text sent');
+      message(byId('feedback'), text === '' ? 'Clear queued' : 'Text queued');
     }
+    textInput.value = '';
     textDialog.close();
+    closed = true;
   } catch (error) {
-    failed = true;
     const suffix = error.code === 'device_timeout' ? ' It may still have arrived.' : '';
     message(textFeedback, error.message + suffix);
+    void refresh();
   } finally {
     textPending = false;
     renderText();
     render();
-    if (failed) textInput.focus();
+    if (!closed && textDialog.open) textInput.focus();
   }
 }
 
@@ -591,9 +735,13 @@ textForm.addEventListener('submit', (event) => {
   void sendTextRequest(text);
 });
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) discardPending();
+});
+
 await refresh();
 if (currentDevice()?.state === 'disconnected') {
-  void perform(() => request('connect', { ip: selected }), byId('feedback'));
+  void ensureWarm(selected);
 }
 setInterval(tick, 1000);
 setInterval(() => {

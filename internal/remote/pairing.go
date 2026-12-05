@@ -60,6 +60,12 @@ func (c *Client) StartPairing(ctx context.Context, ip netip.Addr, alias *string)
 	}
 	s := &pairingSession{ip: ip, alias: name, replaceAlias: alias != nil}
 	c.pair = s
+	// Pairing replaces the device session, so actions admitted for the old
+	// generation must not reach the new one. The bump is not undone if pairing
+	// fails later.
+	if _, ok := c.devices[ip]; ok {
+		c.generations[ip] = c.newGenerationLocked()
+	}
 	control := c.controls[ip]
 	if control != nil {
 		control.NetConn().Close()
@@ -234,6 +240,7 @@ func (c *Client) ConfirmPairing(ctx context.Context, id, code string) error {
 	c.mu.Lock()
 	c.devices = devices
 	delete(c.rejected, d.IP)
+	c.generations[d.IP] = c.newGenerationLocked()
 	c.mu.Unlock()
 	return nil
 }

@@ -25,6 +25,45 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// The synchronous helpers below run one action through the operation gate so
+// tests observe execution errors directly. They are test-only: production
+// code admits actions with EnqueueKey and EnqueueText, never by calling these.
+func (c *Client) sendKeySync(ctx context.Context, ip netip.Addr, key Key) error {
+	if _, ok := keyCodes[key]; !ok {
+		return ErrInvalidKey
+	}
+	ctx, end, err := c.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	return c.sendKeyLocked(ctx, ip, key)
+}
+
+func (c *Client) sendTextSync(ctx context.Context, ip netip.Addr, text string) error {
+	if err := validateText(text); err != nil {
+		return err
+	}
+	ctx, end, err := c.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	return c.sendTextLocked(ctx, ip, text)
+}
+
+func (c *Client) replaceTextSync(ctx context.Context, ip netip.Addr, text string) error {
+	if err := validateReplace(text); err != nil {
+		return err
+	}
+	ctx, end, err := c.begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer end()
+	return c.replaceTextLocked(ctx, ip, text)
+}
+
 func listener(t *testing.T, id *identity.Identity, handle func(*tls.Conn, *bufio.Reader) error) uint16 {
 	t.Helper()
 	l, err := tls.Listen("tcp4", "127.0.0.1:0", &tls.Config{
@@ -198,7 +237,7 @@ func TestPairingAndControlAcrossRestart(t *testing.T) {
 	}
 	c.controlPort, c.testDialIP = controlPort, netip.MustParseAddr("127.0.0.1")
 	for _, want := range expected {
-		if err := c.SendKey(t.Context(), ip, want.key); err != nil {
+		if err := c.sendKeySync(t.Context(), ip, want.key); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -244,12 +283,12 @@ func TestIndependentDeviceControlAndRemoval(t *testing.T) {
 
 	firstSeen := make(chan struct{})
 	c.controlPort = keyListener(t, firstTV, []p.RemoteKeyCode{19}, firstSeen)
-	if err := c.SendKey(t.Context(), first, "up"); err != nil {
+	if err := c.sendKeySync(t.Context(), first, "up"); err != nil {
 		t.Fatal(err)
 	}
 	secondSeen := make(chan struct{})
 	c.controlPort = keyListener(t, secondTV, []p.RemoteKeyCode{20, 3}, secondSeen)
-	if err := c.SendKey(t.Context(), second, "down"); err != nil {
+	if err := c.sendKeySync(t.Context(), second, "down"); err != nil {
 		t.Fatal(err)
 	}
 	if err := c.SetAlias(t.Context(), second, "Bedroom"); err != nil {
@@ -258,10 +297,10 @@ func TestIndependentDeviceControlAndRemoval(t *testing.T) {
 	if err := c.DeleteDevice(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.SendKey(t.Context(), first, "home"); !errors.Is(err, ErrDeviceNotFound) {
+	if err := c.sendKeySync(t.Context(), first, "home"); !errors.Is(err, ErrDeviceNotFound) {
 		t.Fatalf("forgotten device: %v", err)
 	}
-	if err := c.SendKey(t.Context(), second, "home"); err != nil {
+	if err := c.sendKeySync(t.Context(), second, "home"); err != nil {
 		t.Fatal(err)
 	}
 	for _, seen := range []chan struct{}{firstSeen, secondSeen} {
@@ -471,7 +510,7 @@ func TestSendTextUsesIMECounters(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+	if err := c.sendTextSync(t.Context(), ip, "hola"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -502,12 +541,12 @@ func TestSendTextWithoutIME(t *testing.T) {
 		checked <- ReadMessage(r, &msg)
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); !errors.Is(err, ErrIMENotSupported) {
-		t.Fatalf("SendText without IME = %v, want %v", err, ErrIMENotSupported)
+	if err := c.sendTextSync(t.Context(), ip, "hola"); !errors.Is(err, ErrIMENotSupported) {
+		t.Fatalf("sendTextSync without IME = %v, want %v", err, ErrIMENotSupported)
 	}
 	err := <-checked
 	if err == nil {
-		t.Fatal("SendText sent a message despite ErrIMENotSupported")
+		t.Fatal("sendTextSync sent a message despite ErrIMENotSupported")
 	}
 	if ne, ok := errors.AsType[net.Error](err); !ok || !ne.Timeout() {
 		t.Fatalf("server read = %v, want a timeout", err)
@@ -523,7 +562,7 @@ func TestSendTextBatchFallback(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+	if err := c.sendTextSync(t.Context(), ip, "hola"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -548,7 +587,7 @@ func TestSendTextZeroCounters(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+	if err := c.sendTextSync(t.Context(), ip, "hola"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -577,7 +616,7 @@ func TestSendTextResetsCounters(t *testing.T) {
 		}
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+	if err := c.sendTextSync(t.Context(), ip, "hola"); err != nil {
 		t.Fatal(err)
 	}
 	if edit := <-first; edit == nil || edit.GetImeCounter() != 5 || edit.GetFieldCounter() != 68 {
@@ -598,7 +637,7 @@ func TestSendTextResetsCounters(t *testing.T) {
 		second <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.SendText(t.Context(), ip, "hola"); err != nil {
+	if err := c.sendTextSync(t.Context(), ip, "hola"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-second
@@ -727,7 +766,7 @@ func TestTextStatusTracksField(t *testing.T) {
 		t.Fatalf("updated field = %+v, want updated/7/7/Search", field)
 	}
 
-	if err := c.ReplaceText(t.Context(), ip, "new"); err != nil {
+	if err := c.replaceTextSync(t.Context(), ip, "new"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -847,7 +886,7 @@ func TestReplaceText(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.ReplaceText(t.Context(), ip, "new"); err != nil {
+	if err := c.replaceTextSync(t.Context(), ip, "new"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -878,7 +917,7 @@ func TestReplaceTextClear(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.ReplaceText(t.Context(), ip, ""); err != nil {
+	if err := c.replaceTextSync(t.Context(), ip, ""); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -898,7 +937,7 @@ func TestReplaceTextFallsBackToAppend(t *testing.T) {
 		seen <- readBatchEdit(t, r)
 		return nil
 	})
-	if err := c.ReplaceText(t.Context(), ip, "new"); err != nil {
+	if err := c.replaceTextSync(t.Context(), ip, "new"); err != nil {
 		t.Fatal(err)
 	}
 	edit := <-seen
@@ -933,8 +972,8 @@ func TestReplaceTextEmptyInvalid(t *testing.T) {
 			})
 			t.Cleanup(func() { closeControl(t, c, ip) })
 			t.Cleanup(func() { closeIfOpen(finish) })
-			if err := c.ReplaceText(t.Context(), ip, ""); !errors.Is(err, ErrInvalidText) {
-				t.Fatalf("ReplaceText empty = %v, want %v", err, ErrInvalidText)
+			if err := c.replaceTextSync(t.Context(), ip, ""); !errors.Is(err, ErrInvalidText) {
+				t.Fatalf("replaceTextSync empty = %v, want %v", err, ErrInvalidText)
 			}
 		})
 	}
@@ -942,14 +981,14 @@ func TestReplaceTextEmptyInvalid(t *testing.T) {
 
 func TestReplaceTextRejectsWhitespace(t *testing.T) {
 	c, ip, _ := textClient(t)
-	if err := c.ReplaceText(t.Context(), ip, "   "); !errors.Is(err, ErrInvalidText) {
-		t.Fatalf("ReplaceText spaces = %v, want %v", err, ErrInvalidText)
+	if err := c.replaceTextSync(t.Context(), ip, "   "); !errors.Is(err, ErrInvalidText) {
+		t.Fatalf("replaceTextSync spaces = %v, want %v", err, ErrInvalidText)
 	}
 	c.mu.Lock()
 	_, connected := c.controls[ip]
 	c.mu.Unlock()
 	if connected {
-		t.Fatal("ReplaceText opened a control session before rejecting the text")
+		t.Fatal("replaceTextSync opened a control session before rejecting the text")
 	}
 }
 
@@ -975,7 +1014,7 @@ func TestReplaceTextInvalidFieldFallsBack(t *testing.T) {
 				seen <- readBatchEdit(t, r)
 				return nil
 			})
-			if err := c.ReplaceText(t.Context(), ip, "new"); err != nil {
+			if err := c.replaceTextSync(t.Context(), ip, "new"); err != nil {
 				t.Fatal(err)
 			}
 			edit := <-seen

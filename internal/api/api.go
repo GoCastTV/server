@@ -21,9 +21,8 @@ import (
 type Remote interface {
 	StartPairing(context.Context, netip.Addr, *string) (remote.PairingInfo, error)
 	ConfirmPairing(context.Context, string, string) error
-	SendKey(context.Context, netip.Addr, remote.Key) error
-	SendText(context.Context, netip.Addr, string) error
-	ReplaceText(context.Context, netip.Addr, string) error
+	EnqueueKey(context.Context, netip.Addr, remote.Key) error
+	EnqueueText(context.Context, netip.Addr, string, bool) error
 	TextStatus(context.Context, netip.Addr) (remote.TextField, error)
 	Connect(context.Context, netip.Addr) error
 	Devices() []remote.DeviceStatus
@@ -49,6 +48,7 @@ var failures = map[error]failure{
 	remote.ErrBusy:              {409, "busy", "Another operation is in progress"},
 	remote.ErrSessionExpired:    {410, "pairing_session_expired", "Pairing session expired"},
 	remote.ErrInvalidCode:       {422, "invalid_pairing_code", "Invalid pairing code"},
+	remote.ErrQueueFull:         {429, "queue_full", "Action queue is full; retry after pending actions run"},
 	remote.ErrStorage:           {500, "storage_error", "Could not save paired device"},
 	remote.ErrProtocol:          {502, "protocol_error", "Unexpected device protocol response"},
 	remote.ErrIdentityChanged:   {502, "device_identity_changed", "Device public key changed"},
@@ -141,11 +141,11 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 		if !ok {
 			return
 		}
-		if err := client.SendKey(r.Context(), ip, *input.Key); err != nil {
+		if err := client.EnqueueKey(r.Context(), ip, *input.Key); err != nil {
 			WriteError(w, err)
 			return
 		}
-		w.WriteHeader(204)
+		w.WriteHeader(http.StatusAccepted)
 	})
 	mux.HandleFunc("POST /api/text", func(w http.ResponseWriter, r *http.Request) {
 		var input struct {
@@ -164,15 +164,11 @@ func newHandler(client Remote, discover func(context.Context) ([]discovery.Devic
 		if !ok {
 			return
 		}
-		send := client.SendText
-		if input.Replace {
-			send = client.ReplaceText
-		}
-		if err := send(r.Context(), ip, *input.Text); err != nil {
+		if err := client.EnqueueText(r.Context(), ip, *input.Text, input.Replace); err != nil {
 			WriteError(w, err)
 			return
 		}
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(http.StatusAccepted)
 	})
 	mux.HandleFunc("GET /api/text/{ip}", func(w http.ResponseWriter, r *http.Request) {
 		ip, ok := deviceIP(w, r.PathValue("ip"))
