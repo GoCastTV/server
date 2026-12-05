@@ -16,12 +16,13 @@ import (
 )
 
 type stubRemote struct {
-	sendTextCalls    *int
-	sendTextErr      error
-	sentText         *string
-	replaceTextCalls *int
-	replaceTextErr   error
-	replacedText     *string
+	enqueueKeyCalls  *int
+	enqueueKeyErr    error
+	enqueuedKey      *remote.Key
+	enqueueTextCalls *int
+	enqueueTextErr   error
+	enqueuedText     *string
+	enqueuedReplace  *bool
 	textStatusCalls  *int
 	textStatus       remote.TextField
 	textStatusErr    error
@@ -36,33 +37,41 @@ func (stubRemote) ConfirmPairing(_ context.Context, _, code string) error {
 	}
 	return nil
 }
-func (stubRemote) SendKey(context.Context, netip.Addr, remote.Key) error {
-	return remote.ErrPairingRequired
+func (s stubRemote) EnqueueKey(_ context.Context, _ netip.Addr, key remote.Key) error {
+	if s.enqueueKeyCalls != nil {
+		*s.enqueueKeyCalls = *s.enqueueKeyCalls + 1
+	}
+	if s.enqueuedKey != nil {
+		*s.enqueuedKey = key
+	}
+	return s.enqueueKeyErr
 }
-func (s stubRemote) SendText(_ context.Context, _ netip.Addr, text string) error {
-	if s.sendTextCalls != nil {
-		*s.sendTextCalls = *s.sendTextCalls + 1
+
+// EnqueueText mirrors the remote admission rules the handler relies on:
+// appends reject empty text and replacements reject whitespace-only text.
+func (s stubRemote) EnqueueText(_ context.Context, _ netip.Addr, text string, replace bool) error {
+	if s.enqueueTextCalls != nil {
+		*s.enqueueTextCalls = *s.enqueueTextCalls + 1
 	}
-	if s.sentText != nil {
-		*s.sentText = text
+	if s.enqueuedText != nil {
+		*s.enqueuedText = text
 	}
-	if s.sendTextErr != nil {
-		return s.sendTextErr
+	if s.enqueuedReplace != nil {
+		*s.enqueuedReplace = replace
 	}
-	if text == "" {
+	if s.enqueueTextErr != nil {
+		return s.enqueueTextErr
+	}
+	if replace {
+		if text != "" && strings.TrimSpace(text) == "" {
+			return remote.ErrInvalidText
+		}
+		return nil
+	}
+	if strings.TrimSpace(text) == "" {
 		return remote.ErrInvalidText
 	}
 	return nil
-}
-
-func (s stubRemote) ReplaceText(_ context.Context, _ netip.Addr, text string) error {
-	if s.replaceTextCalls != nil {
-		*s.replaceTextCalls = *s.replaceTextCalls + 1
-	}
-	if s.replacedText != nil {
-		*s.replacedText = text
-	}
-	return s.replaceTextErr
 }
 
 func (s stubRemote) TextStatus(_ context.Context, _ netip.Addr) (remote.TextField, error) {
@@ -84,39 +93,45 @@ func (stubRemote) DeleteDevice(_ context.Context, ip netip.Addr) error {
 func (stubRemote) SetAlias(context.Context, netip.Addr, string) error { return nil }
 
 func TestRequests(t *testing.T) {
-	handler := New(stubRemote{})
 	for _, tc := range []struct {
 		name, method, path, media, body string
 		status                          int
+		stub                            *stubRemote
 	}{
-		{"start", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38"}`, 201},
-		{"confirm", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":"543210"}`, 204},
-		{"missing code", "POST", "/api/pairing/confirm", "application/json", `{"id":"test"}`, 400},
-		{"code type", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":7}`, 400},
-		{"invalid code", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":""}`, 422},
-		{"unknown field", "POST", "/api/pairing", "application/json", `{"host":"tv"}`, 400},
-		{"trailing JSON", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38"}{}`, 400},
-		{"content type", "POST", "/api/pairing", "text/plain", "{}", 415},
-		{"too large", "POST", "/api/pairing", "application/json", strings.Repeat(" ", 4097), 413},
-		{"method", "GET", "/api/key", "", "", 405},
-		{"route", "POST", "/other", "", "", 404},
-		{"pair with alias", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38","alias":"Living room"}`, 201},
-		{"rename device", "PATCH", "/api/devices/192.168.1.38", "application/json", `{"alias":"Bedroom"}`, 204},
-		{"clear alias", "PATCH", "/api/devices/192.168.1.38", "application/json", `{"alias":""}`, 204},
-		{"missing alias", "PATCH", "/api/devices/192.168.1.38", "application/json", `{}`, 400},
-		{"list devices", "GET", "/api/devices", "", "", 200},
-		{"delete device", "DELETE", "/api/devices/192.168.1.38", "", "", 204},
-		{"delete unknown", "DELETE", "/api/devices/192.168.1.39", "", "", 404},
-		{"key without device", "POST", "/api/key", "application/json", `{"key":"home"}`, 400},
-		{"connect device", "POST", "/api/connect", "application/json", `{"ip":"192.168.1.38"}`, 204},
+		{"start", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38"}`, 201, nil},
+		{"confirm", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":"543210"}`, 204, nil},
+		{"missing code", "POST", "/api/pairing/confirm", "application/json", `{"id":"test"}`, 400, nil},
+		{"code type", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":7}`, 400, nil},
+		{"invalid code", "POST", "/api/pairing/confirm", "application/json", `{"id":"test","code":""}`, 422, nil},
+		{"unknown field", "POST", "/api/pairing", "application/json", `{"host":"tv"}`, 400, nil},
+		{"trailing JSON", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38"}{}`, 400, nil},
+		{"content type", "POST", "/api/pairing", "text/plain", "{}", 415, nil},
+		{"too large", "POST", "/api/pairing", "application/json", strings.Repeat(" ", 4097), 413, nil},
+		{"method", "GET", "/api/key", "", "", 405, nil},
+		{"route", "POST", "/other", "", "", 404, nil},
+		{"pair with alias", "POST", "/api/pairing", "application/json", `{"ip":"192.168.1.38","alias":"Living room"}`, 201, nil},
+		{"rename device", "PATCH", "/api/devices/192.168.1.38", "application/json", `{"alias":"Bedroom"}`, 204, nil},
+		{"clear alias", "PATCH", "/api/devices/192.168.1.38", "application/json", `{"alias":""}`, 204, nil},
+		{"missing alias", "PATCH", "/api/devices/192.168.1.38", "application/json", `{}`, 400, nil},
+		{"list devices", "GET", "/api/devices", "", "", 200, nil},
+		{"delete device", "DELETE", "/api/devices/192.168.1.38", "", "", 204, nil},
+		{"delete unknown", "DELETE", "/api/devices/192.168.1.39", "", "", 404, nil},
+		{"key without device", "POST", "/api/key", "application/json", `{"key":"home"}`, 400, nil},
+		{"connect device", "POST", "/api/connect", "application/json", `{"ip":"192.168.1.38"}`, 204, nil},
 
-		{"unpaired", "POST", "/api/key", "application/json", `{"ip":"192.168.1.38","key":"home"}`, 409},
-		{"text valid", "POST", "/api/text", "application/json", `{"ip":"192.168.1.38","text":"hello"}`, 204},
-		{"text content type", "POST", "/api/text", "text/plain", "{}", 415},
-		{"text too large", "POST", "/api/text", "application/json", strings.Repeat(" ", 4097), 413},
-		{"text method", "GET", "/api/text", "", "", 405},
+		{"unpaired", "POST", "/api/key", "application/json", `{"ip":"192.168.1.38","key":"home"}`, 409, &stubRemote{enqueueKeyErr: remote.ErrPairingRequired}},
+		{"key valid", "POST", "/api/key", "application/json", `{"ip":"192.168.1.38","key":"home"}`, 202, nil},
+		{"text valid", "POST", "/api/text", "application/json", `{"ip":"192.168.1.38","text":"hello"}`, 202, nil},
+		{"text content type", "POST", "/api/text", "text/plain", "{}", 415, nil},
+		{"text too large", "POST", "/api/text", "application/json", strings.Repeat(" ", 4097), 413, nil},
+		{"text method", "GET", "/api/text", "", "", 405, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			stub := stubRemote{}
+			if tc.stub != nil {
+				stub = *tc.stub
+			}
+			handler := New(stub)
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", tc.media)
 			res := httptest.NewRecorder()
@@ -131,13 +146,13 @@ func TestRequests(t *testing.T) {
 func TestTextEndpoint(t *testing.T) {
 	calls := 0
 	var sent string
-	handler := New(stubRemote{sendTextCalls: &calls, sentText: &sent})
+	handler := New(stubRemote{enqueueTextCalls: &calls, enqueuedText: &sent})
 	for _, tc := range []struct {
 		name, body string
 		status     int
 		calls      int
 	}{
-		{"valid", `{"ip":"192.168.1.38","text":"héllo 👋 世界"}`, 204, 1},
+		{"valid", `{"ip":"192.168.1.38","text":"héllo 👋 世界"}`, 202, 1},
 		{"missing text", `{"ip":"192.168.1.38"}`, 400, 0},
 		{"null text", `{"ip":"192.168.1.38","text":null}`, 400, 0},
 		{"missing ip", `{"text":"hello"}`, 400, 0},
@@ -157,10 +172,15 @@ func TestTextEndpoint(t *testing.T) {
 				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
 			}
 			if calls != tc.calls {
-				t.Fatalf("SendText calls=%d, want=%d", calls, tc.calls)
+				t.Fatalf("EnqueueText calls=%d, want=%d", calls, tc.calls)
+			}
+			if tc.status == http.StatusAccepted {
+				if res.Body.Len() != 0 || res.Header().Get("Content-Type") != "" {
+					t.Fatalf("admission response has a body: %q (%q)", res.Body, res.Header().Get("Content-Type"))
+				}
 			}
 			if tc.name == "valid" && sent != "héllo 👋 世界" {
-				t.Fatalf("SendText text=%q, want preserved text", sent)
+				t.Fatalf("EnqueueText text=%q, want preserved text", sent)
 			}
 			if tc.name == "invalid utf8" && !strings.Contains(res.Body.String(), "invalid_text") {
 				t.Fatalf("body %q does not contain invalid_text", res.Body)
@@ -177,13 +197,16 @@ func TestTextErrorMapping(t *testing.T) {
 		code   string
 	}{
 		{"invalid text", remote.ErrInvalidText, 400, "invalid_text"},
+		{"device not found", remote.ErrDeviceNotFound, 404, "device_not_found"},
 		{"ime not supported", remote.ErrIMENotSupported, 409, "ime_not_supported"},
 		{"busy", remote.ErrBusy, 409, "busy"},
 		{"pairing required", remote.ErrPairingRequired, 409, "pairing_required"},
+		{"queue full", remote.ErrQueueFull, 429, "queue_full"},
+		{"unavailable", remote.ErrUnavailable, 503, "device_unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := 0
-			handler := New(stubRemote{sendTextCalls: &calls, sendTextErr: tc.err})
+			handler := New(stubRemote{enqueueTextCalls: &calls, enqueueTextErr: tc.err})
 			req := httptest.NewRequest(http.MethodPost, "/api/text", strings.NewReader(`{"ip":"192.168.1.38","text":"hello"}`))
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
@@ -192,7 +215,7 @@ func TestTextErrorMapping(t *testing.T) {
 				t.Fatalf("status=%d, want=%d, body=%s", res.Code, tc.status, res.Body)
 			}
 			if calls != 1 {
-				t.Fatalf("SendText calls=%d, want=1", calls)
+				t.Fatalf("EnqueueText calls=%d, want=1", calls)
 			}
 			if !strings.Contains(res.Body.String(), tc.code) {
 				t.Fatalf("body %q does not contain %q", res.Body, tc.code)
@@ -305,24 +328,25 @@ func TestTextStatusEndpoint(t *testing.T) {
 
 func TestTextReplaceRouting(t *testing.T) {
 	for _, tc := range []struct {
-		name, body              string
-		status, sends, replaces int
-		wantText                string
+		name, body    string
+		status, calls int
+		replace       bool
+		wantText      string
 	}{
-		{"append default", `{"ip":"192.168.1.38","text":"hello"}`, 204, 1, 0, "hello"},
-		{"append explicit false", `{"ip":"192.168.1.38","text":"hello","replace":false}`, 204, 1, 0, "hello"},
-		{"replace", `{"ip":"192.168.1.38","text":"hello","replace":true}`, 204, 0, 1, "hello"},
-		{"clear", `{"ip":"192.168.1.38","text":"","replace":true}`, 204, 0, 1, ""},
-		{"empty append rejected", `{"ip":"192.168.1.38","text":""}`, 400, 1, 0, ""},
+		{"append default", `{"ip":"192.168.1.38","text":"hello"}`, 202, 1, false, "hello"},
+		{"append explicit false", `{"ip":"192.168.1.38","text":"hello","replace":false}`, 202, 1, false, "hello"},
+		{"replace", `{"ip":"192.168.1.38","text":"hello","replace":true}`, 202, 1, true, "hello"},
+		{"clear", `{"ip":"192.168.1.38","text":"","replace":true}`, 202, 1, true, ""},
+		{"empty append rejected", `{"ip":"192.168.1.38","text":""}`, 400, 1, false, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sends, replaces := 0, 0
-			var sent, replaced string
+			calls := 0
+			var text string
+			var replace bool
 			handler := New(stubRemote{
-				sendTextCalls:    &sends,
-				sentText:         &sent,
-				replaceTextCalls: &replaces,
-				replacedText:     &replaced,
+				enqueueTextCalls: &calls,
+				enqueuedText:     &text,
+				enqueuedReplace:  &replace,
 			})
 			request := httptest.NewRequest(http.MethodPost, "/api/text", strings.NewReader(tc.body))
 			request.Header.Set("Content-Type", "application/json")
@@ -331,17 +355,14 @@ func TestTextReplaceRouting(t *testing.T) {
 			if response.Code != tc.status {
 				t.Fatalf("status=%d, want=%d, body=%s", response.Code, tc.status, response.Body)
 			}
-			if sends != tc.sends {
-				t.Fatalf("SendText calls=%d, want=%d", sends, tc.sends)
+			if calls != tc.calls {
+				t.Fatalf("EnqueueText calls=%d, want=%d", calls, tc.calls)
 			}
-			if replaces != tc.replaces {
-				t.Fatalf("ReplaceText calls=%d, want=%d", replaces, tc.replaces)
+			if replace != tc.replace {
+				t.Fatalf("EnqueueText replace=%t, want=%t", replace, tc.replace)
 			}
-			if tc.replaces == 1 && replaced != tc.wantText {
-				t.Fatalf("ReplaceText text=%q, want %q", replaced, tc.wantText)
-			}
-			if tc.replaces == 0 && sent != tc.wantText {
-				t.Fatalf("SendText text=%q, want %q", sent, tc.wantText)
+			if text != tc.wantText {
+				t.Fatalf("EnqueueText text=%q, want %q", text, tc.wantText)
 			}
 			if tc.name == "empty append rejected" && !strings.Contains(response.Body.String(), "invalid_text") {
 				t.Fatalf("body %q does not contain invalid_text", response.Body)
@@ -353,15 +374,17 @@ func TestTextReplaceRouting(t *testing.T) {
 func TestTextErrorsDoNotEchoText(t *testing.T) {
 	const secret = "super-secret-value"
 	for _, tc := range []struct {
-		name string
-		stub stubRemote
+		name   string
+		stub   stubRemote
+		status int
 	}{
-		{"append", stubRemote{sendTextErr: remote.ErrProtocol}},
-		{"replace", stubRemote{replaceTextErr: remote.ErrProtocol}},
+		{"append protocol", stubRemote{enqueueTextErr: remote.ErrProtocol}, http.StatusBadGateway},
+		{"replace protocol", stubRemote{enqueueTextErr: remote.ErrProtocol}, http.StatusBadGateway},
+		{"append queue full", stubRemote{enqueueTextErr: remote.ErrQueueFull}, http.StatusTooManyRequests},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := `{"ip":"192.168.1.38","text":"` + secret + `"`
-			if tc.name == "replace" {
+			if strings.Contains(tc.name, "replace") {
 				body += `,"replace":true`
 			}
 			body += "}"
@@ -369,11 +392,71 @@ func TestTextErrorsDoNotEchoText(t *testing.T) {
 			request.Header.Set("Content-Type", "application/json")
 			response := httptest.NewRecorder()
 			New(tc.stub).ServeHTTP(response, request)
-			if response.Code != http.StatusBadGateway {
-				t.Fatalf("status=%d, want=502, body=%s", response.Code, response.Body)
+			if response.Code != tc.status {
+				t.Fatalf("status=%d, want=%d, body=%s", response.Code, tc.status, response.Body)
 			}
 			if strings.Contains(response.Body.String(), secret) {
 				t.Fatalf("error body %q echoes the text", response.Body)
+			}
+		})
+	}
+}
+
+func TestKeyEndpoint(t *testing.T) {
+	calls := 0
+	var key remote.Key
+	handler := New(stubRemote{enqueueKeyCalls: &calls, enqueuedKey: &key})
+	request := httptest.NewRequest(http.MethodPost, "/api/key", strings.NewReader(`{"ip":"192.168.1.38","key":"home"}`))
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusAccepted {
+		t.Fatalf("status=%d, want=202, body=%s", response.Code, response.Body)
+	}
+	if calls != 1 {
+		t.Fatalf("EnqueueKey calls=%d, want=1", calls)
+	}
+	if key != "home" {
+		t.Fatalf("EnqueueKey key=%q, want home", key)
+	}
+	if response.Body.Len() != 0 || response.Header().Get("Content-Type") != "" {
+		t.Fatalf("admission response has a body: %q (%q)", response.Body, response.Header().Get("Content-Type"))
+	}
+}
+
+func TestKeyErrorMapping(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		err    error
+		status int
+		code   string
+	}{
+		{"invalid key", remote.ErrInvalidKey, 400, "invalid_key"},
+		{"device not found", remote.ErrDeviceNotFound, 404, "device_not_found"},
+		{"ime not supported", remote.ErrIMENotSupported, 409, "ime_not_supported"},
+		{"busy", remote.ErrBusy, 409, "busy"},
+		{"pairing required", remote.ErrPairingRequired, 409, "pairing_required"},
+		{"queue full", remote.ErrQueueFull, 429, "queue_full"},
+		{"unavailable", remote.ErrUnavailable, 503, "device_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			handler := New(stubRemote{enqueueKeyCalls: &calls, enqueueKeyErr: tc.err})
+			request := httptest.NewRequest(http.MethodPost, "/api/key", strings.NewReader(`{"ip":"192.168.1.38","key":"home"}`))
+			request.Header.Set("Content-Type", "application/json")
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			if response.Code != tc.status {
+				t.Fatalf("status=%d, want=%d, body=%s", response.Code, tc.status, response.Body)
+			}
+			if calls != 1 {
+				t.Fatalf("EnqueueKey calls=%d, want=1", calls)
+			}
+			if !strings.Contains(response.Body.String(), tc.code) {
+				t.Fatalf("body %q does not contain %q", response.Body, tc.code)
+			}
+			if !strings.Contains(response.Body.String(), "message") {
+				t.Fatalf("body %q has no message", response.Body)
 			}
 		})
 	}

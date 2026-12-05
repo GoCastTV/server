@@ -11,21 +11,9 @@ import (
 	p "github.com/GoCastTV/server/internal/remote/protocol"
 )
 
-func (c *Client) SendText(ctx context.Context, ip netip.Addr, text string) error {
-	if err := validateText(text); err != nil {
-		return err
-	}
-	ctx, end, err := c.begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer end()
-	return c.sendTextLocked(ctx, ip, text)
-}
-
 // sendTextLocked sends text while the caller holds the operation gate. It does
-// not reacquire the gate; callers outside the package must go through SendText
-// or the queue worker.
+// not reacquire the gate; production callers go through EnqueueText and the
+// queue worker.
 func (c *Client) sendTextLocked(ctx context.Context, ip netip.Addr, text string) error {
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
@@ -48,23 +36,9 @@ func (c *Client) sendTextLocked(ctx context.Context, ip netip.Addr, text string)
 	return nil
 }
 
-// ReplaceText replaces the whole focused field. An empty text clears a known
-// non-empty field; with no known field it appends instead.
-func (c *Client) ReplaceText(ctx context.Context, ip netip.Addr, text string) error {
-	if err := validateReplace(text); err != nil {
-		return err
-	}
-	ctx, end, err := c.begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer end()
-	return c.replaceTextLocked(ctx, ip, text)
-}
-
 // replaceTextLocked replaces the focused field while the caller holds the
-// operation gate. It does not reacquire the gate; callers outside the package
-// must go through ReplaceText or the queue worker.
+// operation gate. It does not reacquire the gate; production callers go
+// through EnqueueText and the queue worker.
 func (c *Client) replaceTextLocked(ctx context.Context, ip netip.Addr, text string) error {
 	s, err := c.ensureControl(ctx, ip)
 	if err != nil {
