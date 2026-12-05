@@ -37,6 +37,7 @@ button:not(:disabled):active { background-color: #35353a; }
   border-radius: var(--shape);
   width: min(100%, 390px);
   padding: var(--panel-padding);
+  padding-bottom: calc(var(--panel-padding) + clamp(60px, 20svh, 200px));
   box-shadow: 0 16px 45px #0003;
 }
 header {
