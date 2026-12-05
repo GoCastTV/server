@@ -158,6 +158,8 @@ dialog .feedback { margin: 12px 0 0; }
 .device-current::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
 .row-actions { display: flex; margin-left: auto; gap: 4px; }
 .row-actions button { min-width: 44px; min-height: 44px; background: var(--raised); }
+.row-actions [data-action="edit"] { display: inline-grid; place-items: center; }
+.row-actions .icon--majesticons { font-size: 18px; }
 .forget, .forget-confirm { color: #e9a1a1; }
 
 .device-heading { max-width: 100%; }

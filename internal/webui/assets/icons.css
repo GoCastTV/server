@@ -4,7 +4,7 @@
  * Lucide "power", ISC: https://icon-sets.iconify.design/lucide/
  *
  * Regenerate with:
- *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line&format=expanded"
+ *   curl -fsSL "https://api.iconify.design/majesticons.css?icons=chevron-up-line,chevron-down-line,chevron-left-line,chevron-right-line,arrow-left-line,home-line,minus-line,plus-line,reload-line,edit-pen-2-line&format=expanded"
  *   curl -fsSL "https://api.iconify.design/lucide.css?icons=power&format=expanded"
  *
  * Licenses: licenses/majesticons.txt and licenses/lucide.txt.
@@ -57,6 +57,10 @@
 
 .icon--majesticons--reload-line {
   --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M19 13.5A7.5 7.5 0 1 1 11.5 6H20m0 0l-3-3m3 3l-3 3'/%3E%3C/svg%3E");
+}
+
+.icon--majesticons--edit-pen-2-line {
+  --svg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='24' height='24'%3E%3Cpath fill='none' stroke='black' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m14 6l2.293-2.293a1 1 0 0 1 1.414 0l2.586 2.586a1 1 0 0 1 0 1.414L18 10m-4-4l-9.707 9.707a1 1 0 0 0-.293.707V19a1 1 0 0 0 1 1h2.586a1 1 0 0 0 .707-.293L18 10m-4-4l4 4'/%3E%3C/svg%3E");
 }
 
 .icon--lucide {
