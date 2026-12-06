@@ -65,9 +65,10 @@ curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/instal
 
 Other options: `--dir <path>` installs into another directory, `--ref v0.1.0`
 downloads the files from that git tag or branch, and `--no-start` writes the
-files without running Compose. The script keeps an existing `.env` and existing
-Compose files instead of overwriting them. To review it before running, save it
-and read it.
+files without running Compose. `--linger` enables systemd lingering for rootless
+Docker and `--no-linger` skips that check. The script keeps an existing `.env`
+and existing Compose files instead of overwriting them. To review it before
+running, save it and read it.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/GoCastTV/server/main/scripts/install.sh -o install.sh
@@ -134,6 +135,26 @@ volumes:
 Use `docker compose logs -f` to follow startup and `docker compose down` to stop
 the service while preserving its volume.
 
+### Rootless Docker
+
+Rootless Docker runs the daemon as a systemd **user** unit. Without lingering,
+systemd stops that unit, and with it every container, as soon as the last login
+session ends. The stack then only answers while an SSH session is open, so the
+web remote, the mobile app and the watch app cannot reach it.
+
+Enable lingering once for the user that runs Docker:
+
+```sh
+sudo loginctl enable-linger "$USER"
+```
+
+`scripts/install.sh` detects rootless Docker and enables lingering when it can do
+so without a password prompt; otherwise it prints the command. Pass `--linger`
+to always attempt it, or `--no-linger` to skip the check.
+
+Check it with `loginctl show-user "$USER" -p Linger` (`Linger=yes`) and confirm
+the service still answers after logging out.
+
 ### Automatic updates (Watchtower)
 
 The `--autoupdate` flag adds `compose.autoupdate.yaml`, or download it next to
@@ -170,6 +191,9 @@ Running `scripts/install.sh --autoupdate` detects the active context and writes
 echo "DOCKER_SOCKET=/run/user/$(id -u)/docker.sock" >> .env
 docker compose -f compose.yaml -f compose.autoupdate.yaml up -d
 ```
+
+The socket is only one of two rootless caveats: the daemon also needs systemd
+lingering to keep running after logout. See [Rootless Docker](#rootless-docker).
 
 ### Discover nearby Chromecasts
 

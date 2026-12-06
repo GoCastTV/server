@@ -11,6 +11,8 @@ Usage: install.sh [options]
   --env              create .env from example.env if it does not exist
   --bind-ip <ip>     write SERVER_BIND_IP=<ip> in .env (implies --env)
   --no-start         download/write files only, do not run compose
+  --linger           enable systemd lingering for this user (rootless Docker)
+  --no-linger        skip the rootless lingering check
   --base-url <url>   override the download base (advanced/testing)
   -h, --help         show usage
 EOF
@@ -150,6 +152,69 @@ active_unix_socket() {
   esac
 }
 
+rootless_docker() {
+  [ "$(docker context show 2>/dev/null || true)" = "rootless" ] && return 0
+  case "$(active_unix_socket || true)" in
+    /run/user/*/docker.sock) return 0 ;;
+  esac
+  return 1
+}
+
+# A rootless Docker daemon is a systemd user unit. Without lingering, systemd
+# stops it, and with it every container, as soon as the last login session ends.
+linger_user() {
+  printf '%s\n' "${SUDO_USER:-${USER:-$(id -un)}}"
+}
+
+linger_enabled() {
+  loginctl show-user "$1" -p Linger 2>/dev/null | grep -qx 'Linger=yes'
+}
+
+# $2: allow an interactive sudo password prompt. Automatic mode only uses
+# cached credentials so a piped install never stops waiting for input.
+enable_linger() {
+  local user="$1" interactive="$2"
+  if [ "$(id -u)" -eq 0 ]; then
+    loginctl enable-linger "$user"
+  elif [ "$interactive" = "1" ]; then
+    command -v sudo >/dev/null 2>&1 || return 1
+    sudo loginctl enable-linger "$user"
+  else
+    command -v sudo >/dev/null 2>&1 || return 1
+    sudo -n loginctl enable-linger "$user" 2>/dev/null
+  fi
+}
+
+ensure_linger() {
+  local user
+  if [ "$linger_mode" = "skip" ]; then
+    return 0
+  fi
+  if [ "$(uname -s)" != "Linux" ] || ! command -v loginctl >/dev/null 2>&1; then
+    return 0
+  fi
+  if ! rootless_docker; then
+    return 0
+  fi
+  user="$(linger_user)"
+  if linger_enabled "$user"; then
+    return 0
+  fi
+  if [ "$linger_mode" = "on" ] && enable_linger "$user" 1; then
+    echo "enabled systemd lingering for $user"
+    return 0
+  fi
+  if [ "$linger_mode" = "auto" ] && enable_linger "$user" 0; then
+    echo "enabled systemd lingering for $user"
+    return 0
+  fi
+  cat >&2 <<EOF
+warning: rootless Docker stops when the last login session ends.
+  Enable systemd lingering so the service keeps running after logout and reboot:
+    sudo loginctl enable-linger $user
+EOF
+}
+
 ensure_env() {
   if [ "$env_ready" -eq 1 ]; then
     return 0
@@ -170,6 +235,7 @@ ref="main"
 create_env=0
 bind_ip=""
 no_start=0
+linger_mode="auto"
 base_url=""
 env_ready=0
 
@@ -205,6 +271,14 @@ while [ "$#" -gt 0 ]; do
       ;;
     --no-start)
       no_start=1
+      shift
+      ;;
+    --linger)
+      linger_mode="on"
+      shift
+      ;;
+    --no-linger)
+      linger_mode="skip"
       shift
       ;;
     --base-url)
@@ -288,6 +362,8 @@ if [ "$autoupdate" -eq 1 ]; then
     fi
   fi
 fi
+
+ensure_linger
 
 compose_args=()
 display_args=""
